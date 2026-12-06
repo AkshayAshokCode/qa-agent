@@ -1,6 +1,6 @@
 {
   "name": "qa-agent",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -11,6 +11,7 @@
     "login": "tsx src/cli.ts login",
     "qa": "tsx src/cli.ts run",
     "replay": "tsx src/cli.ts replay",
+    "doctor": "bash skills/test-feature/scripts/mobile-check.sh",
     "install-skill": "tsx src/cli.ts install-skill",
     "typecheck": "tsc --noEmit"
   },

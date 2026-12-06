@@ -1,6 +1,6 @@
 # QA agent
 
-An AI tester for any web product, for Claude Code. Give it a product and a feature and it:
+An AI tester for web, Android and iOS apps, for Claude Code. Give it a product and a feature and it:
 
 1. **Finds the platforms** the feature ships on (web / Android / iOS). v1 runs tests on web.
 2. **Learns the feature** from the product's docs, its source code (if you give it access) and by walking through the product, then writes `features/<feature>.md`.
@@ -15,6 +15,41 @@ An AI tester for any web product, for Claude Code. Give it a product and a featu
 
 > [!NOTE]
 > The agent is an assistant, not a gate. Review its bugs and test cases before acting on them, and point it at staging, not production.
+
+## Platforms
+
+| Platform | Runs on | Plugin | CLI |
+|---|---|---|---|
+| Web | A browser, at phone and desktop sizes | ✅ | ✅ |
+| Android | The Android emulator | ✅ | Not yet |
+| iOS | The iOS simulator (Mac only) | ✅ | Not yet |
+
+### Mobile prerequisites
+
+Before a mobile run, the agent gets you to "ready" step by step:
+
+1. It checks **your machine** (SDKs, emulator or simulator, the control tools) and **your app** (the app ID, a build that matches it and is a simulator build for iOS, the device).
+2. It shows what's ready, what's missing, what to do about each item, and who does it: the agent with your yes, or you.
+3. It works through the list with you and checks again until everything is ready.
+
+Nothing is installed without your yes. You can also just ask "am I ready for mobile testing?"
+
+To run the same check yourself:
+
+```bash
+npm run doctor -- android --target <product>     # or ios / all; leave out --target to check only the machine
+```
+
+| Need | Android | iOS (Mac only) |
+|---|---|---|
+| Runs the app | [Android Studio](https://developer.android.com/studio) (SDK + Emulator) and an emulator device. Use a Google Play image if the app has Google sign-in. | Xcode (Mac App Store), an iOS runtime and a simulator |
+| Controls the app | adb (comes with the SDK) | [AXe](https://github.com/cameroncooke/AXe): `brew install cameroncooke/axe/axe` |
+| Layout checks | Node.js 18+ | Node.js 18+ |
+| The app | A staging/debug `.apk` (or a command to build one) | A simulator `.app` built with `-sdk iphonesimulator`. App Store/TestFlight builds don't run on the simulator. |
+
+Add the app to the product file under `mobile` (see [targets/example.json](targets/example.json)): `appId`, and either `app` (the build file) or `buildCommand`. The build must point at staging: requests from a native app can't be blocked by network rules, so this is the production safeguard.
+
+On mobile the agent uses the same workflow, with measured layout checks run on the screen's element tree (tap targets 48dp on Android and 44pt on iOS, overlap, off-screen, edge crowding, unlabeled controls, spacing, alignment). It also adds device cases such as the keyboard, back button, dark mode, large text, rotation, permissions and deep links. Details: [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md).
 
 ## Two ways to use it
 
@@ -57,6 +92,7 @@ npm run qa -- <product> "<feature>"                         # asks whether to re
 npm run qa -- <product> "Checkout" --record failures --headed
 npm run replay -- <product>                                 # rerun saved specs, no AI
 npm run targets                                             # list your products
+npm run doctor                                              # check mobile testing prerequisites
 ```
 
 To use a clone as a skill without the plugin system, run `npm run install-skill`; then `/qa-agent <product> <feature>` works in any session.
@@ -102,6 +138,8 @@ In plugin mode the same rules are written into the skill, but the session follow
 | Path | What |
 |---|---|
 | [skills/test-feature/SKILL.md](skills/test-feature/SKILL.md) | The skill: maps the workflow onto a Claude Code session's tools |
+| [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md) | Mobile setup and the adb / AXe tool mapping |
+| [skills/test-feature/scripts/](skills/test-feature/scripts/) | `mobile-check.sh` (prerequisites) and `mobile-layout-audit.mjs` (mobile layout checks) |
 | [src/prompt.ts](src/prompt.ts) | The workflow, used by both the plugin and the CLI |
 | [src/layout-audit.js](src/layout-audit.js) | The measured layout checks, run inside the page |
 | [src/agent.ts](src/agent.ts), [src/tools.ts](src/tools.ts), [src/browser.ts](src/browser.ts) | The CLI agent (Claude Agent SDK), its tools and its browser |
@@ -109,7 +147,7 @@ In plugin mode the same rules are written into the skill, but the session follow
 
 ## Not in v1 yet
 
-Android/iOS execution (Appium), Figma comparison, bug tracker integration (Jira/Linear/GitHub), Slack summaries, CI/nightly runs, change-based test selection, test inboxes for email/OTP, and a seeded-bug eval that measures the agent itself.
+Mobile in the CLI (mobile runs work in the plugin), automated replay of mobile runs, Figma comparison, bug tracker integration (Jira/Linear/GitHub), Slack summaries, CI/nightly runs, change-based test selection, test inboxes for email/OTP, and a seeded-bug eval that measures the agent itself.
 
 ## Contributing
 

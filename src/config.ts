@@ -26,6 +26,8 @@ export type TargetConfig = {
   // Docs to start from: paths inside the repo. The agent also searches for others.
   docs?: string[];
   platforms?: Partial<Record<Platform, string>>;
+  // Native apps to test on the Android emulator / iOS simulator (plugin mode).
+  mobile?: Partial<Record<"android" | "ios", MobileApp>>;
   auth: {
     // "none": public app. "saved-session": a person signs in once (npm run login) and the session is reused.
     type: "none" | "saved-session";
@@ -40,6 +42,19 @@ export type TargetConfig = {
   riskyActions?: string[];
   // Anything else the agent should know about the product.
   notes?: string;
+};
+
+export type MobileApp = {
+  // Package name (Android) or bundle ID (iOS) of a staging/debug build.
+  appId: string;
+  // Installable build: an .apk, or a simulator .app (not an App Store/TestFlight build).
+  app?: string;
+  // Or: how to build it, run in the app's code folder, e.g. "./gradlew assembleStagingDebug".
+  buildCommand?: string;
+  // The app's code, if different from the top-level repo.
+  repo?: { url?: string; path?: string };
+  // Emulator (AVD) or simulator name to use. Default: the first one available.
+  device?: string;
 };
 
 type GlobalConfig = {

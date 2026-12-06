@@ -227,7 +227,7 @@ function installSkill() {
   const template = readFileSync(path.join(ROOT, "skills", "test-feature", "SKILL.md"), "utf8");
   const dest = path.join(os.homedir(), ".claude", "skills", "qa-agent", "SKILL.md");
   mkdirSync(path.dirname(dest), { recursive: true });
-  writeFileSync(dest, template.replaceAll("${CLAUDE_PLUGIN_ROOT}", ROOT).replace(/^name: .*$/m, "name: qa-agent"));
+  writeFileSync(dest, template.replaceAll("${CLAUDE_PLUGIN_ROOT}", ROOT).replaceAll("${CLAUDE_SKILL_DIR}", path.join(ROOT, "skills", "test-feature")).replace(/^name: .*$/m, "name: qa-agent"));
   console.log(color.green(`Installed ${dest}`));
   console.log("In any Claude Code session: /qa-agent <target> <feature>   (restart open sessions if it doesn't appear)");
 }
