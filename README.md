@@ -1,0 +1,120 @@
+# QA agent
+
+An AI tester for any web product, for Claude Code. Give it a product and a feature and it:
+
+1. **Finds the platforms** the feature ships on (web / Android / iOS). v1 runs tests on web.
+2. **Learns the feature** from the product's docs, its source code (if you give it access) and by walking through the product, then writes `features/<feature>.md`.
+3. **Asks you** whatever is still unclear. Blocking questions wait for your answer; the rest go ahead on stated assumptions. You approve the doc.
+4. **Writes test cases:** functional, roles and permissions, layout, long text, error states, accessibility. You approve them.
+5. **Checks prerequisites:** sign-in, test data, and which cases are blocked.
+6. **Runs the tests** in a real browser at every viewport. On every screen it runs **measured layout checks** (overlap, cut-off text, off-screen content, uneven spacing, misalignment, small tap targets) plus a visual review, and it collects console and network errors. Failures are retried before anything counts as a bug.
+7. **Saves the runs as Playwright specs** you can rerun without AI. Confirmed bugs are marked `test.fail()`, so the replay tells you when one gets fixed.
+8. **Cleans up** the test data it created.
+9. **Reports** bugs (each approved by you) with steps to reproduce, expected vs actual, screenshots, videos and logs.
+10. **Remembers** the app in `app-memory.md` for the next run.
+
+> [!NOTE]
+> The agent is an assistant, not a gate. Review its bugs and test cases before acting on them, and point it at staging, not production.
+
+## Two ways to use it
+
+| | Plugin (in a Claude Code session) | CLI (`npm run qa`) |
+|---|---|---|
+| Install | Two commands, nothing to build | Clone, `npm install` |
+| Browser | The session's own browser (e.g. Claude in Chrome) | Its own Playwright browser |
+| Safety rules | Instructions the session follows | Enforced in code: production blocked at the network level, risky clicks need your yes, file access sandboxed |
+| Videos, layout overlay, replay | Depends on the session's browser | Built in |
+
+Both use the same workflow ([src/prompt.ts](src/prompt.ts)) and the same data folder, so you can switch between them.
+
+## Install as a plugin
+
+In Claude Code:
+
+```
+/plugin marketplace add AkshayAshokCode/qa-agent
+/plugin install qa-agent@qa-agent
+```
+
+Then ask "test checkout on my-app", or run `/qa-agent:test-feature <product> <feature>`. The first time you name a product, it sets it up with you.
+
+Update with `/plugin marketplace update qa-agent`.
+
+## Install the CLI
+
+```bash
+git clone https://github.com/AkshayAshokCode/qa-agent && cd qa-agent
+npm install
+npx playwright install chromium
+npm run init                    # add a product: URL, production URL to block, code, sign-in, notes
+npm run login -- <product>      # only if it needs sign-in: sign in once with a TEST account
+```
+
+Claude access comes from your Claude Code login, or set `ANTHROPIC_API_KEY`.
+
+```bash
+npm run qa -- <product> "<feature>"                         # asks whether to record videos
+npm run qa -- <product> "Checkout" --record failures --headed
+npm run replay -- <product>                                 # rerun saved specs, no AI
+npm run targets                                             # list your products
+```
+
+To use a clone as a skill without the plugin system, run `npm run install-skill`; then `/qa-agent <product> <feature>` works in any session.
+
+## Your data (`~/.qa-agent`)
+
+Nothing about your products lives in this repo. Everything is in `~/.qa-agent` (set `QA_HOME` to move it), so updates never touch it:
+
+| Path | What |
+|---|---|
+| `targets/<product>.json` | One file per product ([example](targets/example.json)) |
+| `.env` | Secrets that targets reference as `"env:NAME"` |
+| `.auth/` | Saved sign-ins from `npm run login`. Treat them like passwords. |
+| `workspace/<product>/` | Product code cloned from `repo.url` |
+| `qa.config.json` | Optional overrides for [the defaults](qa.config.json): model, budget, viewports, risky words |
+| `output/<product>/` | `features/`, `test-cases/`, `specs/`, `app-memory.md`, and `runs/<time>-<feature>/` with the report, screenshots, videos, logs and test data |
+
+### Product fields
+
+| Field | What it's for |
+|---|---|
+| `baseUrl` | Where to test: staging or a preview |
+| `productionUrls` | Blocked unless a run passes `--allow-production` |
+| `repo` | `{ "url": … }` is cloned into `workspace/<product>`; `{ "path": … }` uses a local folder. Optional, but the agent finds more with the code. |
+| `docs` | Docs to start from (`init` finds them) |
+| `auth` | `none`, or `saved-session` with `loginPath` and how users sign in |
+| `extraHeaders` | Sent only to the app's own origin, e.g. a staging protection bypass. `"env:NAME"` reads from `.env`. |
+| `riskyActions` | Extra words that make a click need your yes, on top of the global list |
+| `notes` | Anything the tester should know: test accounts, areas to avoid |
+
+## Safety (CLI)
+
+- Production URLs are blocked at the network level. `--allow-production` makes you type "production" to confirm.
+- Clicks on risky actions (delete, pay, send, notify, publish, leave, …) need your yes in the terminal.
+- The agent can read only the product's code and its own output folder, and can write only to its output folder. It can never read `.env`, `.auth/` or key files, and it has no shell.
+- It never types credentials; it uses the saved session.
+- Each run is capped by `limits.maxBudgetUsd` and `limits.maxTurns` (override per run with `QA_MAX_BUDGET_USD` / `QA_MAX_TURNS`; `QA_MODEL` picks another model).
+
+In plugin mode the same rules are written into the skill, but the session follows them rather than code enforcing them.
+
+## What's inside
+
+| Path | What |
+|---|---|
+| [skills/test-feature/SKILL.md](skills/test-feature/SKILL.md) | The skill: maps the workflow onto a Claude Code session's tools |
+| [src/prompt.ts](src/prompt.ts) | The workflow, used by both the plugin and the CLI |
+| [src/layout-audit.js](src/layout-audit.js) | The measured layout checks, run inside the page |
+| [src/agent.ts](src/agent.ts), [src/tools.ts](src/tools.ts), [src/browser.ts](src/browser.ts) | The CLI agent (Claude Agent SDK), its tools and its browser |
+| [.claude-plugin/](.claude-plugin/) | Plugin and marketplace manifests |
+
+## Not in v1 yet
+
+Android/iOS execution (Appium), Figma comparison, bug tracker integration (Jira/Linear/GitHub), Slack summaries, CI/nightly runs, change-based test selection, test inboxes for email/OTP, and a seeded-bug eval that measures the agent itself.
+
+## Contributing
+
+Issues and pull requests are welcome. Run `npm run typecheck` and `claude plugin validate .` before opening a PR. For changes to the workflow, include a test run on a public app (e.g. `https://demo.playwright.dev/todomvc`).
+
+## License
+
+[MIT](LICENSE)

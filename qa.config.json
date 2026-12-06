@@ -1,0 +1,56 @@
+{
+  "model": "claude-opus-5-5",
+  "effort": "high",
+  "limits": {
+    "maxBudgetUsd": 15,
+    "maxTurns": 400
+  },
+  "viewports": {
+    "mobile": {
+      "width": 390,
+      "height": 844
+    },
+    "desktop": {
+      "width": 1280,
+      "height": 800
+    }
+  },
+  "riskyActions": [
+    "delete",
+    "remove",
+    "destroy",
+    "archive",
+    "cancel subscription",
+    "deactivate",
+    "leave",
+    "kick",
+    "ban",
+    "block",
+    "pay",
+    "paid",
+    "purchase",
+    "buy",
+    "checkout",
+    "place order",
+    "subscribe",
+    "upgrade",
+    "refund",
+    "transfer",
+    "withdraw",
+    "settle",
+    "send",
+    "notify",
+    "nudge",
+    "remind",
+    "invite",
+    "email",
+    "sms",
+    "publish",
+    "share",
+    "complete",
+    "finish",
+    "approve",
+    "reject",
+    "reset"
+  ]
+}

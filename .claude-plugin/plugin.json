@@ -1,0 +1,19 @@
+{
+  "name": "qa-agent",
+  "version": "0.1.0",
+  "description": "AI QA tester for web products: learns a feature, asks what's unclear, writes test cases, tests them in the browser with measured layout checks, and reports bugs with evidence.",
+  "author": {
+    "name": "Akshay Ashok"
+  },
+  "license": "MIT",
+  "keywords": [
+    "qa",
+    "testing",
+    "playwright",
+    "test-cases",
+    "ui",
+    "accessibility"
+  ],
+  "homepage": "https://github.com/AkshayAshokCode/qa-agent",
+  "repository": "https://github.com/AkshayAshokCode/qa-agent"
+}

@@ -1,0 +1,12 @@
+{
+  "description": "Copy to ~/.qa-agent/targets/<name>.json, or run npm run init.",
+  "baseUrl": "https://staging.example.com",
+  "productionUrls": ["https://example.com", "https://www.example.com"],
+  "repo": { "url": "https://github.com/your-org/your-app" },
+  "docs": ["README.md", "docs/"],
+  "platforms": { "web": "https://staging.example.com" },
+  "auth": { "type": "saved-session", "loginPath": "/login", "notes": "Google sign-in" },
+  "extraHeaders": { "x-vercel-protection-bypass": "env:STAGING_BYPASS_SECRET", "x-vercel-set-bypass-cookie": "samesitenone" },
+  "riskyActions": [],
+  "notes": "Anything the tester should know: who the users are, test accounts available, areas to avoid."
+}

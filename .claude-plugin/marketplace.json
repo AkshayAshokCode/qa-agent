@@ -1,0 +1,12 @@
+{
+  "name": "qa-agent",
+  "owner": { "name": "Akshay Ashok" },
+  "metadata": { "description": "The QA agent: AI feature testing for web products" },
+  "plugins": [
+    {
+      "name": "qa-agent",
+      "source": "./",
+      "description": "AI QA tester for web products: learns a feature, writes test cases, tests them in the browser with layout checks, and reports bugs."
+    }
+  ]
+}
