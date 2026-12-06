@@ -1,4 +1,5 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, existsSync, appendFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright";
 import { ROOT, extraHeaders, slugify, type RunContext } from "./config.js";
@@ -41,7 +42,8 @@ export class BrowserSession {
   // Each test case gets a fresh, signed-in browser context, so tests don't
   // leak state into each other and every video covers exactly one test case.
   async startTest(testCaseId: string, viewportName: string): Promise<string> {
-    if (this.current) await this.endTest("unclear");
+    // One browser, one test at a time: refuse rather than silently end another test.
+    if (this.current) throw new Error(`${this.current.testCaseId} (${this.current.viewport}) is still open. Tests run one at a time; it has to end with browser_end_test first.`);
     const viewport = this.ctx.viewports[viewportName];
     if (!viewport) throw new Error(`Unknown viewport "${viewportName}". Options: ${Object.keys(this.ctx.viewports).join(", ")}`);
 
@@ -95,6 +97,7 @@ export class BrowserSession {
     this.current = { testCaseId, viewport: viewportName };
     this.logs = [];
     this.shotCount = 0;
+    this.lastImage = undefined;
     return `Started ${testCaseId} on ${viewportName} (${viewport.width}x${viewport.height}), signed in: ${existsSync(this.ctx.storageStatePath)}.`;
   }
 
@@ -164,9 +167,27 @@ export class BrowserSession {
     return `Opened ${page.url()} (HTTP ${res?.status() ?? "?"}). Title: ${await page.title()}`;
   }
 
-  async snapshot(): Promise<string> {
+  // Every tool result stays in the conversation and is re-sent on each later
+  // turn, so long trees are capped; `within` narrows the tree to one region.
+  async snapshot(within?: string): Promise<string> {
     const page = this.requirePage();
-    return `URL: ${page.url()}\n\n${await page.locator("body").ariaSnapshot()}`;
+    const root = within ? page.locator(within).first() : page.locator("body");
+    const tree = await root.ariaSnapshot({ timeout: 5000 }).catch(() => {
+      throw new Error(within ? `Nothing matches "${within}" on this page. Call browser_snapshot without within to see the whole page.` : "Couldn't read the page.");
+    });
+    const MAX = 12000;
+    const body = tree.length <= MAX ? tree
+      : `${tree.slice(0, MAX)}\n… (cut: ${tree.length - MAX} more characters. Call again with \`within\`, e.g. "main", "form", "[role=dialog]", to see one region.)`;
+    return `URL: ${page.url()}${within ? ` (within ${within})` : ""}\n\n${body}`;
+  }
+
+  // An image identical to the last one sent in this test isn't sent again.
+  private lastImage?: { hash: string; file: string };
+  seenImage(png: Buffer, file: string): string | null {
+    const hash = createHash("sha1").update(png).digest("hex");
+    if (this.lastImage?.hash === hash) return this.lastImage.file;
+    this.lastImage = { hash, file };
+    return null;
   }
 
   async act(action: "click" | "fill" | "check" | "uncheck" | "select" | "hover", target: Target, value?: string): Promise<string> {

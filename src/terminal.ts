@@ -13,7 +13,11 @@ function open() {
   rl.on("line", (line) => {
     const next = waiting.shift();
     if (next) next(line);
-    else buffered.push(line);
+    else {
+      buffered.push(line);
+      // Endless piped input (e.g. `yes y |`) would grow this without limit.
+      if (buffered.length >= 200) rl?.pause();
+    }
   });
   rl.on("close", () => {
     closed = true;
@@ -27,6 +31,7 @@ export async function ask(prompt: string): Promise<string> {
   stdout.write(prompt);
   if (buffered.length) {
     const line = buffered.shift()!;
+    if (buffered.length < 100) rl?.resume();
     if (!stdin.isTTY) stdout.write(`${line}\n`);
     return line.trim();
   }
@@ -34,7 +39,14 @@ export async function ask(prompt: string): Promise<string> {
     stdout.write("\n");
     return "";
   }
-  const line = await new Promise<string>((resolve) => waiting.push(resolve));
+  const first = await new Promise<string>((resolve) => waiting.push(resolve));
+  // A paste of several lines arrives in one burst: keep it together as one
+  // answer instead of letting the extra lines answer the next questions.
+  let line = first;
+  if (stdin.isTTY) {
+    await new Promise((r) => setTimeout(r, 60));
+    while (buffered.length) line += `\n${buffered.shift()}`;
+  }
   if (!stdin.isTTY) stdout.write(`${line}\n`);
   return line.trim();
 }

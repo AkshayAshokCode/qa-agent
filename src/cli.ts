@@ -5,8 +5,8 @@ import path from "node:path";
 import { chromium } from "playwright";
 import { runAgent } from "./agent.js";
 import {
-  HOME, ROOT, TARGETS_DIR, buildRunContext, extraHeaders, getTarget, listTargets, repoDir, slugify, storageStatePath, tilde,
-  writeSpecFixtures, type RecordMode, type TargetConfig,
+  EFFORTS, HOME, ROOT, TARGETS_DIR, buildRunContext, loadConfig, extraHeaders, getTarget, listTargets, repoDir, slugify, storageStatePath, tilde,
+  writeSpecFixtures, type Effort, type RecordMode, type TargetConfig,
 } from "./config.js";
 import { ask, closeTerminal, color } from "./terminal.js";
 
@@ -16,6 +16,7 @@ const USAGE = `Usage:
   npm run login -- <target>                       Sign in once by hand; the session is saved for test runs
   npm run qa -- <target> "<feature>" [options]    Run the QA agent on one feature
      --record none|failures|all                   Video recording (default: ask)
+     --effort low|medium|high|xhigh|max           How deeply the agent thinks (default: ask)
      --allow-production                           Lift the production block (asks to confirm)
      --headed                                     Show the test browser
   npm run replay -- <target>                      Rerun saved Playwright specs without AI
@@ -169,7 +170,7 @@ async function login(targetName: string) {
 }
 
 async function run(args: string[]) {
-  const [targetName, feature] = args.filter((a) => !a.startsWith("--") && !["none", "failures", "all"].includes(a));
+  const [targetName, feature] = args.filter((a) => !a.startsWith("--") && !["none", "failures", "all", ...EFFORTS].includes(a));
   if (!targetName || !feature) throw new Error(USAGE);
   const flag = (name: string) => args.includes(`--${name}`);
   const recordArg = args[args.indexOf("--record") + 1];
@@ -199,12 +200,48 @@ async function run(args: string[]) {
     const a = await ask("Record videos of the test runs? [n]one / [f]ailures only / [a]ll (default: failures) ");
     recordMode = a.startsWith("a") ? "all" : a.startsWith("n") ? "none" : "failures";
   }
+  const effort = await chooseEffort(args);
   if (flag("headed")) process.env.QA_HEADED = "1";
 
-  const ctx = buildRunContext({ targetName, feature, recordMode, allowProduction });
-  console.log(color.bold(`\nQA agent → ${targetName} · "${feature}" · ${target.baseUrl} · recording: ${recordMode}`));
+  const ctx = buildRunContext({ targetName, feature, recordMode, allowProduction, effort });
+  console.log(color.bold(`\nQA agent → ${targetName} · "${feature}" · ${target.baseUrl} · recording: ${recordMode} · effort: ${ctx.effort}`));
   console.log(color.dim(`Budget: $${ctx.limits.maxBudgetUsd}, ${ctx.limits.maxTurns} turns. Output: ${ctx.runDir}\n`));
   await runAgent(ctx);
+}
+
+// Effort is how deeply the model thinks on each step. Higher catches more
+// subtle bugs and costs more, so the user picks it per run.
+async function chooseEffort(args: string[]): Promise<Effort> {
+  const fallback = loadConfig().effort;
+  const given = args.includes("--effort") ? args[args.indexOf("--effort") + 1] : undefined;
+  if (given) {
+    if (!(EFFORTS as readonly string[]).includes(given)) throw new Error(`--effort must be one of: ${EFFORTS.join(", ")}`);
+    if (given === "low" || given === "medium") console.log(color.yellow(lowEffortWarning(given)));
+    return given as Effort;
+  }
+  console.log(color.bold("\nHow much effort should the agent put into this run?"));
+  console.log(color.dim("  low     quickest and cheapest; fine for a smoke test of a simple feature"));
+  console.log(color.dim("  medium  thinks less on routine steps; may miss subtle bugs"));
+  console.log(color.dim("  high    thorough; the recommended level for real testing"));
+  console.log(color.dim("  xhigh   deeper reasoning on tricky flows; costs noticeably more"));
+  console.log(color.dim("  max     the most thorough and the most expensive"));
+  for (let tries = 0; ; tries++) {
+    if (tries === 3) { console.log(color.yellow("No level confirmed; using high.")); return "high"; }
+    const a = (await ask(`Effort? [low / medium / high / xhigh / max] (default: ${fallback}) `)).trim().toLowerCase();
+    const pick = !a ? fallback : EFFORTS.find((e) => e === a) ?? EFFORTS.find((e) => e.startsWith(a));
+    if (!pick) { console.log(color.yellow(`"${a}" isn't a level.`)); continue; }
+    if (pick !== "low" && pick !== "medium") return pick;
+    console.log(color.yellow(lowEffortWarning(pick)));
+    if (/^y/i.test(await ask(`Continue with ${pick}? [y/N] `))) return pick;
+  }
+}
+
+// A clean report at low effort looks the same as one at high, so say plainly
+// what the lower level gives up before the run starts.
+function lowEffortWarning(level: "low" | "medium"): string {
+  return level === "low"
+    ? "At low effort the agent thinks less before each step. It's more likely to miss subtle bugs: edge cases, state that carries over between screens, and rules it has to piece together from the code. It also looks less closely at visual details. A clean result means less than at high, and the report will say so."
+    : "At medium effort the agent thinks less on steps that look routine, so it can miss subtle bugs in edge cases and in state that carries over between screens. A clean result means less than at high, and the report will say so.";
 }
 
 // Reruns the saved specs with plain Playwright — no AI, no cost.

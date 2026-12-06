@@ -1,9 +1,9 @@
-import { mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { query, type HookCallback } from "@anthropic-ai/claude-agent-sdk";
 import { BrowserSession } from "./browser.js";
 import { writeSpecFixtures, type RunContext } from "./config.js";
-import { systemPrompt } from "./prompt.js";
+import { systemPrompt, testRunnerPrompt } from "./prompt.js";
 import { closeTerminal, color } from "./terminal.js";
 import { createQaServer } from "./tools.js";
 
@@ -39,10 +39,17 @@ function fileGuard(ctx: RunContext): HookCallback {
   };
 }
 
+// What a test runner may use: the browser, and recording test data. No
+// questions or approvals (the main agent asks), no file writes, no sub-agents.
+const RUNNER_QA_TOOLS = [
+  "browser_start_test", "browser_end_test", "browser_navigate", "browser_snapshot", "browser_action", "browser_press",
+  "browser_wait", "browser_set_viewport", "browser_screenshot", "browser_layout_check", "browser_logs", "record_test_data",
+];
+
 function printToolCall(name: string, input: Record<string, unknown>) {
   const short = name.replace(/^mcp__qa__/, "");
   if (short === "ask_user" || short === "request_approval") return; // they print themselves
-  const detail = input.file_path ?? input.pattern ?? input.url ?? input.testCaseId ?? input.label ?? (input.action ? `${input.action} ${input.name ?? input.text ?? input.label ?? input.selector ?? ""}` : "");
+  const detail = input.file_path ?? input.pattern ?? input.url ?? input.testCaseId ?? input.label ?? input.description ?? (input.action ? `${input.action} ${input.name ?? input.text ?? input.label ?? input.selector ?? ""}` : "");
   console.log(color.dim(`  → ${short}${detail ? ` ${String(detail).slice(0, 100)}` : ""}`));
 }
 
@@ -63,11 +70,30 @@ export async function runAgent(ctx: RunContext) {
         systemPrompt: systemPrompt(ctx),
         cwd: ctx.targetDir,
         additionalDirectories: ctx.repoDir ? [ctx.repoDir] : [],
-        tools: ["Read", "Grep", "Glob", "Write", "Edit"],
+        tools: ["Read", "Grep", "Glob", "Write", "Edit", "Agent"],
         mcpServers: { qa: createQaServer(ctx, browser) },
-        allowedTools: ["Read", "Grep", "Glob", "Write", "Edit", "mcp__qa"],
+        allowedTools: ["Read", "Grep", "Glob", "Write", "Edit", "Agent", "Task", "mcp__qa"],
+        // Step 6: each test case runs in a fresh sub-agent, so screenshots don't
+        // pile up in one long conversation. Same model and effort as the main agent.
+        agents: {
+          "test-runner": {
+            description: "Runs one test case in the browser at the given viewports and reports the results with evidence.",
+            prompt: testRunnerPrompt(ctx),
+            model: "inherit",
+            effort: ctx.effort,
+            background: false,
+            maxTurns: 80,
+            // Exactly these tools, whatever else is installed.
+            tools: ["Read", "Grep", "Glob", ...RUNNER_QA_TOOLS.map((t) => `mcp__qa__${t}`)],
+          },
+        },
         permissionMode: "dontAsk",
         settingSources: [], // don't inherit the user's Claude Code settings, hooks or CLAUDE.md
+        // Only the qa server: no claude.ai connectors (Notion, Canva…) or other
+        // MCP servers. Besides keeping the agent away from the user's accounts,
+        // their tool definitions cost ~140K tokens on every sub-agent call.
+        strictMcpConfig: true,
+        settings: { disableClaudeAiConnectors: true },
         hooks: { PreToolUse: [{ matcher: "Read|Grep|Glob|Write|Edit", hooks: [guard], onFailure: "block" }] },
         maxTurns: ctx.limits.maxTurns,
         maxBudgetUsd: ctx.limits.maxBudgetUsd,
@@ -81,6 +107,12 @@ export async function runAgent(ctx: RunContext) {
           if (block.type === "tool_use") printToolCall(block.name, block.input as Record<string, unknown>);
         }
       } else if (msg.type === "result") {
+        // Token use per model, so cost changes can be measured run against run.
+        writeFileSync(path.join(ctx.runDir, "usage.json"), JSON.stringify({
+          feature: ctx.feature, model: ctx.model, effort: ctx.effort, status: msg.subtype,
+          costUsd: msg.total_cost_usd, turns: msg.num_turns, minutes: +(msg.duration_ms / 60000).toFixed(1),
+          modelUsage: msg.modelUsage,
+        }, null, 2));
         const cost = `$${msg.total_cost_usd.toFixed(2)}, ${msg.num_turns} turns, ${Math.round(msg.duration_ms / 60000)} min`;
         if (msg.subtype === "success") {
           console.log(color.green(`\n✔ Done (${cost})`));

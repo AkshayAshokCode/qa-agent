@@ -124,10 +124,10 @@ export function createQaServer(ctx: RunContext, browser: BrowserSession) {
 
       tool(
         "browser_snapshot",
-        "Accessibility tree of the current page (roles, names, text). Use it to understand the screen and to pick targets for actions.",
-        {},
-        async () => {
-          try { return text(await browser.snapshot()); } catch (e) { return fail(e); }
+        "Accessibility tree of the current page (roles, names, text). Use it to understand the screen and to pick targets for actions. Long trees are cut; pass `within` to see one region.",
+        { within: z.string().optional().describe("CSS selector of the region to show, e.g. main, form, [role=dialog]") },
+        async ({ within }) => {
+          try { return text(await browser.snapshot(within)); } catch (e) { return fail(e); }
         },
       ),
 
@@ -181,6 +181,8 @@ export function createQaServer(ctx: RunContext, browser: BrowserSession) {
         async ({ label, fullPage }) => {
           try {
             const shot = await browser.screenshot(label, fullPage);
+            const same = browser.seenImage(shot.png, shot.file);
+            if (same) return text(`Saved ${shot.file}. The screen looks exactly like ${same}, which you've already seen, so the image isn't sent again.`);
             const content: Content[] = [
               { type: "text", text: `Saved ${shot.file}` },
               { type: "image", data: shot.png.toString("base64"), mimeType: "image/png" },
@@ -198,8 +200,11 @@ export function createQaServer(ctx: RunContext, browser: BrowserSession) {
           try {
             const r = await browser.layoutCheck(label);
             const lines = r.issues.map((i, n) => `${n + 1}. [${i.severity}] ${i.type} — ${i.element}: ${i.details}`);
+            const summary = `Viewport ${r.viewport.width}x${r.viewport.height}, ${r.scannedElements} elements scanned, ${r.issues.length} issue(s). Annotated screenshot: ${r.annotatedScreenshot}\n${lines.join("\n") || "No measured issues."}`;
+            const same = browser.seenImage(r.png, r.annotatedScreenshot);
+            if (same) return text(`${summary}\nThe screen looks exactly like ${same}, which you've already seen, so the image isn't sent again.`);
             const content: Content[] = [
-              { type: "text", text: `Viewport ${r.viewport.width}x${r.viewport.height}, ${r.scannedElements} elements scanned, ${r.issues.length} issue(s). Annotated screenshot: ${r.annotatedScreenshot}\n${lines.join("\n") || "No measured issues."}` },
+              { type: "text", text: summary },
               { type: "image", data: r.png.toString("base64"), mimeType: "image/png" },
             ];
             return { content };

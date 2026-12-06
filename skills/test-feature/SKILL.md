@@ -25,7 +25,22 @@ If `extraHeaders` is set (e.g. a staging protection bypass), your browser can't 
 
 Read `${CLAUDE_PLUGIN_ROOT}/src/prompt.ts`. The template text in `systemPrompt()` is your workflow: Steps 1–10 and the Rules. Fill in its `${...}` values from the target and the global config, and follow the steps in order.
 
-Step 1 there says runs are web only; that's the CLI's limit, not yours. Ask which platforms to test this run (web, Android, iOS: default to the ones the feature ships on), and test each one chosen.
+Step 1 there says runs are web only, and Step 4 says to mark mobile cases "not run"; that's the CLI's limit, not yours. For each platform chosen, write and run its cases (mobile cases in `mobile.md` section 5). Ask which platforms to test this run (web, Android, iOS: default to the ones the feature ships on), and test each one chosen.
+
+In the same message, ask what effort level to use for the testing: how deeply the model thinks on each step. Higher catches more subtle bugs and costs more.
+- `low`: quickest and cheapest; fine for a smoke test of a simple feature
+- `medium`: thinks less on routine steps; may miss subtle bugs
+- `high` (recommended): thorough
+- `xhigh`: deeper reasoning on tricky flows; costs noticeably more
+- `max`: the most thorough and the most expensive
+
+If they choose `low` or `medium`, tell them what it means before starting, and go ahead only if they confirm:
+- `low`: "At low effort the agent thinks less before each step. It's more likely to miss subtle bugs: edge cases, state that carries over between screens, and rules it has to piece together from the code. It also looks less closely at visual details. A clean result means less than at high. Continue with low?"
+- `medium`: "At medium effort the agent thinks less on steps that look routine, so it can miss subtle bugs in edge cases and in state that carries over between screens. A clean result means less than at high. Continue with medium?"
+
+Put the level in the report (the `Effort:` line under the title) and in your closing summary. Below `high`, add the note from the template: a clean result is weaker evidence and should be rerun at high before anyone relies on it.
+
+Pass the level they choose as `effort` to every test-runner sub-agent (Step 6). Your own steps run at this session's effort setting; if it's lower than their choice, say so, so they can raise it.
 
 ## Mobile (Android / iOS)
 
@@ -37,7 +52,7 @@ For each mobile platform in the run, read `${CLAUDE_SKILL_DIR}/references/mobile
 
 ## 3. Folders
 
-Persistent files go in `~/.qa-agent/output/<product>/` (`features/`, `test-cases/`, `specs/`, `app-memory.md`). This run's files go in `runs/<YYYY-MM-DDTHH-MM>-<feature-slug>/` inside it (`screenshots/`, `videos/`, `logs/`, `test-data.md`, `report.md`).
+Persistent files go in `~/.qa-agent/output/<product>/` (`product-docs/`, `features/`, `test-cases/`, `specs/`, `app-memory.md`). This run's files go in `runs/<YYYY-MM-DDTHH-MM>-<feature-slug>/` inside it (`screenshots/`, `videos/`, `logs/`, `test-data.md`, `report.md`).
 
 ## Tool mapping
 
@@ -52,8 +67,11 @@ The workflow names the agent's own tools. Use these instead:
 | `browser_layout_check` | Read `${CLAUDE_PLUGIN_ROOT}/src/layout-audit.js` once. On every new screen and at each viewport, run its full contents in the page followed by `({ minTapTarget: 44 })` (viewport under 600px wide) or `({ minTapTarget: 24 })`. It returns `{ issues }`, which are measured facts. Then take a screenshot for the visual review. |
 | `browser_logs` | Check the console and network for errors after each meaningful step. |
 | `record_test_data` | Add a line to the run's `test-data.md`. |
+| Spec check (Step 2) | Ask in chat. Unlike the CLI, you can open links: use this session's tools (e.g. a Notion or Google Drive connector, or a web fetch for public pages). If a link won't open, ask the user to paste it. Either way, save it as `product-docs/<feature-slug>.md` with the source link at the top so later runs find it. |
 | Recording | If your browser can record, keep a video per test case per the user's choice (ask once: none / failures only / all). If it can't, say so in the report. |
 | Sign-in | If the app needs sign-in and the browser isn't signed in, ask the user to sign in with a test account in that browser, then continue. |
+| Test runners (Step 6) | Hand each case to a sub-agent only if sub-agents in this session can use the same browser or device. Give it the chosen `effort`, the case, the viewports and the "How to run the case" steps from `testRunnerPrompt()` in the same file, and run one at a time. Otherwise run the cases yourself, in order. |
+| Report (Step 9) | Fill in the Environment and Summary tables for every platform in the run, and list each bug once with all the platforms it reproduced on. |
 | Specs (Step 7) | Write them as the workflow says, importing from `./fixtures.js`. Replaying them needs the npm CLI from a clone of the agent's repo (`npm run replay -- <product>`); tell the user that if they ask. |
 
 ## Hard rules
@@ -67,4 +85,4 @@ The npm CLI enforces these in code. Here they depend on you, so follow them with
 - Write only inside `~/.qa-agent/output/<product>/` (and `~/.qa-agent/targets/` when setting up a product with the user). Don't edit the agent's files or the product's code. Don't read `.env`, `.auth/` or key files.
 - Prefix test data with `QA-TEST` and clean it up at the end (Step 8).
 
-Finish with: pass, fail, flaky, blocked, unclear and not-run counts; the top bugs; and the path to `report.md`.
+Finish with the closing summary described in the workflow's last rule: the effort level, the counts per platform as a table, the top bugs with severity and platforms, questions for the user, blocked cases, test data left behind, and the path to `report.md`.

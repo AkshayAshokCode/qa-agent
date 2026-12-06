@@ -11,6 +11,8 @@ export const TARGETS_DIR = path.join(HOME, "targets");
 
 export type Viewport = { width: number; height: number };
 export type RecordMode = "none" | "failures" | "all";
+export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Effort = (typeof EFFORTS)[number];
 export type Platform = "web" | "android" | "ios";
 
 // One product under test. Lives in ~/.qa-agent/targets/<name>.json; targets/example.json shows every field.
@@ -59,7 +61,7 @@ export type MobileApp = {
 
 type GlobalConfig = {
   model: string;
-  effort: "low" | "medium" | "high" | "xhigh" | "max";
+  effort: Effort;
   limits: { maxBudgetUsd: number; maxTurns: number };
   viewports: Record<string, Viewport>;
   riskyActions: string[];
@@ -156,6 +158,7 @@ export function buildRunContext(opts: {
   feature: string;
   recordMode: RecordMode;
   allowProduction: boolean;
+  effort?: Effort;
 }): RunContext {
   const config = loadConfig();
   const target = getTarget(opts.targetName);
@@ -166,7 +169,7 @@ export function buildRunContext(opts: {
     targetName: opts.targetName,
     target,
     model: process.env.QA_MODEL ?? config.model,
-    effort: config.effort,
+    effort: opts.effort ?? config.effort,
     limits: {
       maxBudgetUsd: Number(process.env.QA_MAX_BUDGET_USD ?? config.limits.maxBudgetUsd),
       maxTurns: Number(process.env.QA_MAX_TURNS ?? config.limits.maxTurns),
