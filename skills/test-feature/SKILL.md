@@ -1,9 +1,9 @@
 ---
 name: test-feature
-description: Test a product feature end to end on web, Android (emulator) or iOS (simulator). Learns the feature from the docs, the code and the product, asks about unclear behavior, writes test cases, runs them with measured layout checks (overlap, spacing, alignment, tap targets), and reports bugs with evidence. Gets the user ready for mobile testing: shows what is missing on their machine and for their app, and helps install or add it. Use when asked to QA or test a feature or app, write test cases, check UI alignment, check whether they are ready for mobile testing, or "use qa-agent", e.g. "test checkout on my-app", "test login on Android" or "am I set up for iOS testing?".
-argument-hint: <product> <feature>
+description: 'Test a product feature end to end on web, Android (emulator) or iOS (simulator). Learns the feature from the docs, the code and the product, asks about unclear behavior, writes test cases, runs them with measured layout checks (overlap, spacing, alignment, tap targets), and reports bugs with evidence. Gets the user ready for mobile testing: shows what is missing on their machine and for their app, and helps install or add it. Use when asked to QA or test a feature or app, write test cases, check UI alignment, check whether they are ready for mobile testing, or "use qa-agent", e.g. "test checkout on my-app", "test login on Android" or "am I set up for iOS testing?".'
+argument-hint: '<product> <feature>'
 license: MIT
-compatibility: Designed for Claude Code. Web needs a browser tool in the session (e.g. Claude in Chrome). Android needs the Android SDK and an emulator; iOS needs a Mac with Xcode and AXe. The skill checks these and helps install what's missing.
+compatibility: 'Designed for Claude Code. Web needs a browser tool in the session (e.g. Claude in Chrome). Android needs the Android SDK and an emulator; iOS needs a Mac with Xcode and AXe. The skill checks these and helps install what''s missing.'
 ---
 
 # QA agent
