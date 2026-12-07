@@ -5,6 +5,7 @@ import { z } from "zod";
 import type { BrowserSession, Target } from "./browser.js";
 import type { RunContext } from "./config.js";
 import { ask, color } from "./terminal.js";
+import { Progress } from "./progress.js";
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 const text = (t: string) => ({ content: [{ type: "text" as const, text: t }] });
@@ -33,6 +34,7 @@ export function createQaServer(ctx: RunContext, browser: BrowserSession) {
   const escape = (w: string) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const risky = new RegExp(`\\b(${ctx.riskyActions.map(escape).join("|")})`, "i");
   const testDataFile = path.join(ctx.runDir, "test-data.md");
+  const progress = new Progress(ctx.runDir, (name) => ctx.viewports[name]?.width);
 
   // Clicks that could delete data, move money or message real people need a
   // person's yes, whatever the agent's reasoning.
@@ -105,11 +107,42 @@ export function createQaServer(ctx: RunContext, browser: BrowserSession) {
       ),
 
       tool(
+        "set_test_plan",
+        "Before the first test runner: give the approved test cases, so the run's progress (done out of total, per platform) can be tracked and shown to the user. Call again if the list changes.",
+        {
+          cases: z.array(z.object({
+            id: z.string().describe("e.g. TC-003"),
+            title: z.string(),
+            platform: z.string().default("web"),
+            viewports: z.array(z.string()).min(1).describe(`The viewports it runs at, from: ${Object.keys(ctx.viewports).join(", ")}`),
+          })).min(1),
+        },
+        async ({ cases }) => {
+          const summary = progress.plan(cases);
+          console.log(color.bold(`\n▶ ${summary}`));
+          return text(`${summary}. Progress is shown to the user after each case and kept in progress.json in the run folder.`);
+        },
+      ),
+
+      tool(
         "browser_end_test",
         "Finish the current test case. Status: pass, fail (real bug, reproduced), flaky (failed then passed on retry), blocked (couldn't run: environment, data or a denied action), unclear (behavior not covered by the doc).",
-        { status: z.enum(["pass", "fail", "flaky", "blocked", "unclear"]) },
-        async ({ status }) => {
-          try { return text(await browser.endTest(status)); } catch (e) { return fail(e); }
+        {
+          status: z.enum(["pass", "fail", "flaky", "blocked", "unclear"]),
+          note: z.string().optional().describe("For anything but pass: a few words on why, shown to the user, e.g. \"applied twice\""),
+          retrying: z.boolean().optional().describe("True when ending a failed attempt you are about to retry: it isn't counted in the progress"),
+        },
+        async ({ status, note, retrying }) => {
+          try {
+            const current = browser.activeTest;
+            const result = await browser.endTest(status);
+            const p = current && !retrying && progress.record(current.testCaseId, current.viewport, status, note);
+            if (p) {
+              const paint = p.status === "pass" ? color.green : p.status === "flaky" || p.status === "unclear" ? color.yellow : color.red;
+              console.log(`\n${paint(p.head)}\n${p.rest.map((l) => color.dim(l)).join("\n")}`);
+            }
+            return text(result);
+          } catch (e) { return fail(e); }
         },
       ),
 

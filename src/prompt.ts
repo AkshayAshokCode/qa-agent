@@ -87,6 +87,12 @@ Before running, check: signed-in session works (start a test, open the app, conf
 
 ## Step 6 — Run the tests
 Run each test case in its own test-runner sub-agent: the Task tool (also called Agent) with subagent_type "test-runner" and run_in_background false. Run them **one at a time**, never two at once, because they share one browser. Don't use any other kind of sub-agent while testing, and never one in the background. Close any test you have open (browser_end_test) before starting a runner; if a runner reports that a test was still open, end it and rerun that case. Order: P0 cases first, then P1, then P2.
+Keep the user posted: before the first runner, call set_test_plan with every case that will run (ID, title, platform, viewports). From then on, each time a case has run at all its viewports, the user sees a progress line for its platform and the counts so far, and progress.json in the run folder is updated:
+\`\`\`
+[Web · 7/24 · 29%] ✗ TC-07 Apply promo code twice: FAIL at 390px (applied twice)
+Web so far: 5 passed · 1 failed · 1 flaky · 0 blocked · 0 unclear
+\`\`\`
+You don't print these yourself. If you lose track of where the run is, read progress.json.
 Give each runner, in its prompt: the case ID, the path of test-cases/<feature-slug>.md, the viewports to run it at, the test data to use, and anything learned from earlier cases that it needs (quirks, a slow screen, a workaround). It can read the test cases, the feature doc and app-memory.md itself.
 Each runner reports the status per viewport, the steps with the targets that worked, bugs with evidence paths, layout issues (measured and "needs review"), console and network errors, behavior the doc doesn't cover, and the test data it created. Keep these reports: Steps 7–9 are written from them.
 If a runner reports unclear behavior, collect those questions and ask them together with ask_user once the cases are done, then rerun the affected cases if the answers change the expected result.
@@ -147,7 +153,7 @@ For each viewport you were given:
 3. On every new screen or state: browser_layout_check (measured issues) and look at its image for a visual review; that image is the screen's screenshot, so don't also call browser_screenshot unless you need a full-page shot or a clean one for a bug. In the visual review look for crowding, inconsistent padding, wrong or clashing colors/fonts, broken images/icons, content hidden behind fixed bars, and cut-off text. Measured issues are facts; visual-only observations are "needs review". Cut-off text: measured text-truncated, text-clipped-vertically, text-clipped-by-container and text-overflow issues are bugs unless the doc or design says that text is truncated there and the full text can still be reached (a tooltip, an expand control, a detail screen); text-clamped (cut to N lines with "…") is the same. The check can't see text the app shortens in its code, so in long-text cases compare what's shown with what you entered: missing words or a "…" where the doc says the text should wrap onto the next line is a bug.
 4. After each meaningful action: browser_logs. JS errors, 5xx and unexpected 4xx are findings even if the UI looked fine.
 5. Compare actual to expected. On a failure: retry the case once from a fresh start. Fails twice the same way → "fail" (real bug). Passes on retry → "flaky". Failed because of staging/data/network → "blocked" (environment). Behavior the doc doesn't define → "unclear": never guess and never call it a bug.
-6. browser_end_test(status).
+6. browser_end_test(status), with a short \`note\` on why for anything but a pass (e.g. "applied twice"); the user sees it in the progress line. When ending a failed attempt that you're about to retry, pass \`retrying: true\` so it isn't counted.
 Log everything you create in the app with record_test_data, prefixed "QA-TEST". Risky actions (deleting, paying, sending messages…) trigger a confirmation for the user; if denied, mark the case blocked.
 
 # Rules
