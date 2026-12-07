@@ -15,7 +15,26 @@ You are running the QA agent's workflow yourself, using this session's browser f
 
 ## 1. Product
 
-Products are the files in `~/.qa-agent/targets/`. If the user didn't name one, list them and ask. If there are none, or the named one is missing, set it up with the user: ask for the fields shown in `${CLAUDE_PLUGIN_ROOT}/targets/example.json` (at minimum a name, the URL to test, the production URL to block, and whether there's sign-in), then write `~/.qa-agent/targets/<name>.json`.
+Products are the files in `~/.qa-agent/targets/`.
+
+**If the user didn't name a product, assume it's the one this session is about** and work out what it is before asking anything. Look in this order:
+
+- **The conversation so far.** If the session has been about a specific product, app or repo (code you've been reading or changing, a feature you've been building, a URL or app you've been discussing), that's the product, and a feature discussed there is likely the feature to test.
+- **The current repo** (the session's working directory), if the conversation doesn't point anywhere else.
+
+Then, for the product's code (the repo the conversation was about, or the current one):
+
+1. **Match it to a target.** A target matches if its `repo.path` (or a `mobile.<platform>.repo.path`) is this folder, or its `repo.url` (or a `mobile.<platform>.repo.url`) matches this repo's `git remote get-url origin`, ignoring `.git`, `https://` vs `git@` and case.
+2. **Detect the platform from the code**, whether or not a target matched:
+   - Android: `build.gradle`/`build.gradle.kts` with `com.android.application`, `AndroidManifest.xml`. Take the app ID from `applicationId`.
+   - iOS: `*.xcodeproj`/`*.xcworkspace`, `Package.swift` with an iOS app target, `Info.plist`. Take the app ID from `PRODUCT_BUNDLE_IDENTIFIER`.
+   - Web: `package.json` with a web framework (Next, React, Vue, Svelte, Angular, Vite, …), or `index.html`.
+   - Cross-platform: React Native/Expo (`app.json`, `android/` + `ios/`) or Flutter (`pubspec.yaml`) usually means Android and iOS, plus web if a web target is configured.
+3. **Confirm with the user in one message:** the product you assumed (the matched target's name, or the repo's name if none matched) and why (e.g. "the checkout work we've been doing in this session" or "the repo you're in"), the feature too if you took it from the conversation, the platforms you detected and what you saw that told you so (e.g. "found `build.gradle.kts` with `applicationId com.acme.app`"). Ask them to confirm or correct both, and ask the effort level (section 2) in the same message. Don't start until they confirm.
+
+If neither the conversation nor the current folder points to a product (no git repo, the agent's own repo, or nothing you can detect), list the targets and ask. If the user confirms a repo that has no target, set one up with them, pre-filling what you detected: `repo.path` set to this folder, `platforms`, and for mobile `mobile.<platform>.appId` and, if you can tell, a `buildCommand`.
+
+If there are no targets, or the named one is missing, set it up with the user: ask for the fields shown in `${CLAUDE_PLUGIN_ROOT}/targets/example.json` (at minimum a name, the URL to test, the production URL to block, and whether there's sign-in), then write `~/.qa-agent/targets/<name>.json`.
 
 From the target file use `baseUrl`, `productionUrls` (never open these), `repo` (`url` means the code is in `~/.qa-agent/workspace/<name>`, so clone it there if it's missing; `path` means that folder), `docs`, `platforms`, `auth`, `riskyActions` and `notes`. Global settings (`viewports`, `riskyActions`) are in `${CLAUDE_PLUGIN_ROOT}/qa.config.json`; `~/.qa-agent/qa.config.json` overrides any key it sets. If the code is a git checkout, run `git pull --ff-only` in it first.
 
@@ -25,7 +44,7 @@ If `extraHeaders` is set (e.g. a staging protection bypass), your browser can't 
 
 Read `${CLAUDE_PLUGIN_ROOT}/src/prompt.ts`. The template text in `systemPrompt()` is your workflow: Steps 1–10 and the Rules. Fill in its `${...}` values from the target and the global config, and follow the steps in order.
 
-Step 1 there says runs are web only, and Step 4 says to mark mobile cases "not run"; that's the CLI's limit, not yours. For each platform chosen, write and run its cases (mobile cases in `mobile.md` section 5). Ask which platforms to test this run (web, Android, iOS: default to the ones the feature ships on), and test each one chosen.
+Step 1 there says runs are web only, and Step 4 says to mark mobile cases "not run"; that's the CLI's limit, not yours. For each platform chosen, write and run its cases (mobile cases in `mobile.md` section 5). If the user named platforms, use them. Otherwise suggest the ones you detected for the product (section 1) or the target's `platforms`, narrowed to the ones the feature ships on, and ask them to confirm or change the list. Test each one they confirm.
 
 In the same message, ask what effort level to use for the testing: how deeply the model thinks on each step. Higher catches more subtle bugs and costs more.
 - `low`: quickest and cheapest; fine for a smoke test of a simple feature

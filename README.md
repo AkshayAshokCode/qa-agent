@@ -112,7 +112,7 @@ In Claude Code:
 /plugin install qa-agent@qa-agent
 ```
 
-Then ask "test checkout on my-app", or run `/qa-agent:test-feature <product> <feature>`. The first time you name a product, it sets it up with you.
+Then ask "test checkout on my-app", or run `/qa-agent:test-feature <product> <feature>`. The first time you name a product, it sets it up with you. If you don't name one, it assumes the product your session is about (what you've been discussing, or the repo you're in), works out the platforms from its code (Gradle → Android, Xcode project → iOS, a web framework → web), and asks you to confirm both before it starts.
 
 Update with `/plugin marketplace update qa-agent`.
 
