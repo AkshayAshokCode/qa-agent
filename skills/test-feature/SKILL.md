@@ -13,6 +13,16 @@ You are running the QA agent's workflow yourself, using this session's browser f
 - **Agent files** (read-only): `${CLAUDE_PLUGIN_ROOT}`
 - **Data folder:** `~/.qa-agent` (or `$QA_HOME` if set). Products, saved code, results.
 
+## Asking the user
+
+When a question has a few clear answers (confirm the product, the platforms, the feature, the effort level, recording, approve a doc or a bug), ask it with the session's question tool (`AskUserQuestion`) so the user can pick instead of typing:
+- Up to 4 questions per call, each with 2–4 options and a short header. The tool adds "Other" for a typed answer, so don't add one yourself.
+- Put your suggestion first and add "(Recommended)" to its label.
+- Use `multiSelect` when more than one answer can apply (platforms, features).
+- Say what you found in the question or the option descriptions, since the user may see only the question dialog.
+
+Ask in chat only for open-ended answers (a spec, a URL, a description of expected behavior), or if the session has no question tool.
+
 ## 1. Product
 
 Products are the files in `~/.qa-agent/targets/`.
@@ -30,9 +40,15 @@ Then, for the product's code (the repo the conversation was about, or the curren
    - iOS: `*.xcodeproj`/`*.xcworkspace`, `Package.swift` with an iOS app target, `Info.plist`. Take the app ID from `PRODUCT_BUNDLE_IDENTIFIER`.
    - Web: `package.json` with a web framework (Next, React, Vue, Svelte, Angular, Vite, …), or `index.html`.
    - Cross-platform: React Native/Expo (`app.json`, `android/` + `ios/`) or Flutter (`pubspec.yaml`) usually means Android and iOS, plus web if a web target is configured.
-3. **Confirm with the user in one message:** the product you assumed (the matched target's name, or the repo's name if none matched) and why (e.g. "the checkout work we've been doing in this session" or "the repo you're in"), the feature too if you took it from the conversation, the platforms you detected and what you saw that told you so (e.g. "found `build.gradle.kts` with `applicationId com.acme.app`"). Ask them to confirm or correct both, and ask the effort level (section 2) in the same message. Don't start until they confirm.
+3. **Confirm with the user in one question-tool call** (see "Asking the user"), and don't start until they answer:
+   - **Product:** the one you assumed (the matched target's name, or the repo's name if none matched) and why, e.g. "the repo you're in" or "the checkout work in this session". Options: that product (Recommended), plus a different one via "Other".
+   - **Platforms** (`multiSelect`): the ones you detected, pre-recommended, with what told you so in the description (e.g. "`app/build.gradle` has `applicationId com.acme.app`").
+   - **Feature** (`multiSelect`), unless the user or the conversation already named it: up to 4 candidates you found (recent changes, the docs), the likeliest first.
+   - **Effort level** (section 2).
 
-If neither the conversation nor the current folder points to a product (no git repo, the agent's own repo, or nothing you can detect), list the targets and ask. If the user confirms a repo that has no target, set one up with them, pre-filling what you detected: `repo.path` set to this folder, `platforms`, and for mobile `mobile.<platform>.appId` and, if you can tell, a `buildCommand`.
+   Recording (none / failures only / all) and other choices can follow in a second call. Don't mention other targets: only the product you assumed is relevant.
+
+If neither the conversation nor the current folder points to a product (no git repo, the agent's own repo, or nothing you can detect), ask which target to use, with the targets as options. If the user confirms a repo that has no target, set one up with them, pre-filling what you detected: `repo.path` set to this folder, `platforms`, and for mobile `mobile.<platform>.appId` and, if you can tell, a `buildCommand`.
 
 If there are no targets, or the named one is missing, set it up with the user: ask for the fields shown in `${CLAUDE_PLUGIN_ROOT}/targets/example.json` (at minimum a name, the URL to test, the production URL to block, and whether there's sign-in), then write `~/.qa-agent/targets/<name>.json`.
 
@@ -46,12 +62,11 @@ Read `${CLAUDE_PLUGIN_ROOT}/src/prompt.ts`. The template text in `systemPrompt()
 
 Step 1 there says runs are web only, and Step 4 says to mark mobile cases "not run"; that's the CLI's limit, not yours. For each platform chosen, write and run its cases (mobile cases in `mobile.md` section 5). If the user named platforms, use them. Otherwise suggest the ones you detected for the product (section 1) or the target's `platforms`, narrowed to the ones the feature ships on, and ask them to confirm or change the list. Test each one they confirm.
 
-In the same message, ask what effort level to use for the testing: how deeply the model thinks on each step. Higher catches more subtle bugs and costs more.
-- `low`: quickest and cheapest; fine for a smoke test of a simple feature
-- `medium`: thinks less on routine steps; may miss subtle bugs
-- `high` (recommended): thorough
+In the same question-tool call, ask what effort level to use for the testing: how deeply the model thinks on each step. Higher catches more subtle bugs and costs more. The tool allows 4 options, so offer these and say in the question that `max` (the most thorough and the most expensive) can be typed under "Other":
+- `high (Recommended)`: thorough
 - `xhigh`: deeper reasoning on tricky flows; costs noticeably more
-- `max`: the most thorough and the most expensive
+- `medium`: thinks less on routine steps; may miss subtle bugs
+- `low`: quickest and cheapest; fine for a smoke test of a simple feature
 
 If they choose `low` or `medium`, tell them what it means before starting, and go ahead only if they confirm:
 - `low`: "At low effort the agent thinks less before each step. It's more likely to miss subtle bugs: edge cases, state that carries over between screens, and rules it has to piece together from the code. It also looks less closely at visual details. A clean result means less than at high. Continue with low?"
@@ -79,15 +94,15 @@ The workflow names the agent's own tools. Use these instead:
 
 | Workflow says | You do |
 |---|---|
-| `ask_user` | Ask the user in chat. Send all open questions in one message, marking each blocking or non-blocking, with an assumption for every non-blocking one. |
-| `request_approval` | Stop and get the user's yes in chat. Required for the feature doc, the test cases and each bug. |
+| `ask_user` | Questions with a few clear answers go through the question tool (see "Asking the user"), batched up to 4 per call, with your assumption as the recommended option. Open-ended questions go in chat, all in one message, each marked blocking or non-blocking with an assumption for every non-blocking one. |
+| `request_approval` | Stop and get the user's yes, with the question tool where it's available (e.g. "Approve" / "Change something"). Required for the feature doc, the test cases and each bug. |
 | `browser_start_test` / `browser_end_test` | Start each test case fresh at the right viewport. Record the status: pass / fail / flaky / blocked / unclear. |
 | `browser_navigate`, `browser_snapshot`, `browser_action`, `browser_screenshot`, … | Your own browser tools, on the target's `baseUrl` only. Save screenshots into the run folder. |
 | `browser_layout_check` | Read `${CLAUDE_PLUGIN_ROOT}/src/layout-audit.js` once. On every new screen and at each viewport, run its full contents in the page followed by `({ minTapTarget: 44 })` (viewport under 600px wide) or `({ minTapTarget: 24 })`. It returns `{ issues }`, which are measured facts. Then take a screenshot for the visual review. |
 | `browser_logs` | Check the console and network for errors after each meaningful step. |
 | `record_test_data` | Add a line to the run's `test-data.md`. |
 | Spec check (Step 2) | Ask in chat. Unlike the CLI, you can open links: use this session's tools (e.g. a Notion or Google Drive connector, or a web fetch for public pages). If a link won't open, ask the user to paste it. Either way, save it as `product-docs/<feature-slug>.md` with the source link at the top so later runs find it. |
-| Recording | If your browser can record, keep a video per test case per the user's choice (ask once: none / failures only / all). If it can't, say so in the report. |
+| Recording | If your browser can record, keep a video per test case per the user's choice (ask once with the question tool: none / failures only / all). If it can't, say so in the report. |
 | Sign-in | If the app needs sign-in and the browser isn't signed in, ask the user to sign in with a test account in that browser, then continue. |
 | Test runners (Step 6) | Hand each case to a sub-agent only if sub-agents in this session can use the same browser or device. Give it the chosen `effort`, the case, the viewports and the "How to run the case" steps from `testRunnerPrompt()` in the same file, and run one at a time. Otherwise run the cases yourself, in order. |
 | Report (Step 9) | Fill in the Environment and Summary tables for every platform in the run, and list each bug once with all the platforms it reproduced on. |
