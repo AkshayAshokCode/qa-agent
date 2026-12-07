@@ -111,7 +111,10 @@ export class BrowserSession {
       const tmp = await video.path();
       const keep = this.ctx.recordMode === "all" || (this.ctx.recordMode === "failures" && status !== "pass");
       if (keep) {
-        const dest = path.join(this.ctx.runDir, "videos", `${slugify(testCaseId)}-${viewport}-${status}.webm`);
+        // A retry of the same case gets its own file instead of overwriting the first attempt.
+        const base = path.join(this.ctx.runDir, "videos", `${slugify(testCaseId)}-${viewport}-${status}`);
+        let dest = `${base}.webm`;
+        for (let n = 2; existsSync(dest); n++) dest = `${base}-attempt${n}.webm`;
         renameSync(tmp, dest);
         note = `Recording: ${path.relative(this.ctx.runDir, dest)}`;
       } else {
