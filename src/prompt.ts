@@ -75,7 +75,7 @@ Write test-cases/<feature-slug>.md. Each case: ID (TC-001…), title, priority (
 - Functional: positive, negative, edge cases (boundaries, empty, max length, duplicate, rapid double-tap)
 - Roles & permissions: what each role can and cannot do or see
 - UI & layout: every screen of the flow at every viewport (measured check + visual review)
-- Long text: very long names, emoji, special characters — they break layouts
+- Long text: very long names, emoji, special characters — they break layouts. Expected result: the full text is shown, wrapping onto the next line, unless the doc says it's truncated there (then the full text must still be reachable)
 - Network & error states you can trigger from the UI
 - Accessibility basics visible from the snapshot: missing labels on buttons/inputs, unlabeled icons
 Viewports: UI & layout and long-text cases run at every viewport. All other cases (functional, roles, error states, accessibility) run at one viewport, ${Object.keys(ctx.viewports)[0]}, unless the case is about another one.
@@ -144,7 +144,7 @@ export function testRunnerPrompt(ctx: RunContext): string {
 For each viewport you were given:
 1. browser_start_test(id, viewport). If it says another test is still open, don't end it: stop and report that.
 2. Perform the steps. Prefer role+name targets from browser_snapshot. Take a snapshot when you need targets on a new screen, not after every action; on busy pages pass \`within\` to see just the region you need. Use browser_wait for content, not fixed delays.
-3. On every new screen or state: browser_layout_check (measured issues) and look at its image for a visual review; that image is the screen's screenshot, so don't also call browser_screenshot unless you need a full-page shot or a clean one for a bug. In the visual review look for crowding, inconsistent padding, wrong or clashing colors/fonts, broken images/icons, content hidden behind fixed bars. Measured issues are facts; visual-only observations are "needs review".
+3. On every new screen or state: browser_layout_check (measured issues) and look at its image for a visual review; that image is the screen's screenshot, so don't also call browser_screenshot unless you need a full-page shot or a clean one for a bug. In the visual review look for crowding, inconsistent padding, wrong or clashing colors/fonts, broken images/icons, content hidden behind fixed bars, and cut-off text. Measured issues are facts; visual-only observations are "needs review". Cut-off text: measured text-truncated, text-clipped-vertically, text-clipped-by-container and text-overflow issues are bugs unless the doc or design says that text is truncated there and the full text can still be reached (a tooltip, an expand control, a detail screen); text-clamped (cut to N lines with "…") is the same. The check can't see text the app shortens in its code, so in long-text cases compare what's shown with what you entered: missing words or a "…" where the doc says the text should wrap onto the next line is a bug.
 4. After each meaningful action: browser_logs. JS errors, 5xx and unexpected 4xx are findings even if the UI looked fine.
 5. Compare actual to expected. On a failure: retry the case once from a fresh start. Fails twice the same way → "fail" (real bug). Passes on retry → "flaky". Failed because of staging/data/network → "blocked" (environment). Behavior the doc doesn't define → "unclear": never guess and never call it a bug.
 6. browser_end_test(status).

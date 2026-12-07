@@ -63,17 +63,47 @@
   }
 
   // 3. Text cut off or spilling out of its box.
+  const clips = (v) => v === "hidden" || v === "clip";
+  // Screen-reader-only text is a 1px box on purpose; it isn't truncation.
+  const visuallyHidden = (el) => el.clientWidth <= 2 || el.clientHeight <= 2;
   for (const el of textLeaves) {
     const s = getComputedStyle(el);
     const overX = el.scrollWidth - el.clientWidth;
     const overY = el.scrollHeight - el.clientHeight;
-    if (el.clientWidth === 0) continue;
-    if (overX > 1 && (s.overflowX === "hidden" || s.textOverflow === "ellipsis")) {
+    if (el.clientWidth === 0 || visuallyHidden(el)) continue;
+    // Chrome reports "none" when no line clamp is set.
+    const clamp = s.webkitLineClamp && s.webkitLineClamp !== "none" ? s.webkitLineClamp : null;
+    if (overX > 1 && (clips(s.overflowX) || s.textOverflow === "ellipsis")) {
       add({ type: "text-truncated", severity: "medium", element: describe(el), rect: box(el.getBoundingClientRect()), details: `Text needs ${el.scrollWidth}px, box is ${el.clientWidth}px (${s.textOverflow === "ellipsis" ? "ellipsis" : "clipped"}).` });
     } else if (overX > 1 && s.overflowX === "visible" && s.whiteSpace === "nowrap") {
       add({ type: "text-overflow", severity: "medium", element: describe(el), rect: box(el.getBoundingClientRect()), details: `Text spills ${overX}px out of its box.` });
-    } else if (overY > 2 && s.overflowY === "hidden" && !s.webkitLineClamp) {
-      add({ type: "text-clipped-vertically", severity: "medium", element: describe(el), rect: box(el.getBoundingClientRect()), details: `Text needs ${el.scrollHeight}px height, box is ${el.clientHeight}px.` });
+    } else if (overY > 2 && clamp) {
+      add({ type: "text-clamped", severity: "low", element: describe(el), rect: box(el.getBoundingClientRect()), details: `Text is cut to ${clamp} line(s); it needs ${el.scrollHeight}px height and shows ${el.clientHeight}px. Fine only if the design truncates here and the full text is reachable.` });
+    } else if (overY > 2 && clips(s.overflowY)) {
+      add({ type: "text-clipped-vertically", severity: "medium", element: describe(el), rect: box(el.getBoundingClientRect()), details: `Text needs ${el.scrollHeight}px height, box is ${el.clientHeight}px, so ${overY}px of it (lines that should wrap) is hidden.` });
+    }
+  }
+
+  // 3b. Text whose own box is fine but a container (a card or row with a fixed
+  // size and overflow hidden) cuts part of it off. Scrollable containers are
+  // skipped: their content can be reached by scrolling.
+  for (const el of textLeaves) {
+    if (visuallyHidden(el)) continue;
+    const r = el.getBoundingClientRect();
+    let node = el.parentElement;
+    for (let depth = 0; node && node !== document.body && depth < 8; depth++, node = node.parentElement) {
+      const s = getComputedStyle(node);
+      if (!clips(s.overflowX) && !clips(s.overflowY)) continue;
+      const c = node.getBoundingClientRect();
+      const inside = { left: c.left + node.clientLeft, top: c.top + node.clientTop };
+      const cutY = clips(s.overflowY) ? Math.max(0, r.bottom - (inside.top + node.clientHeight)) + Math.max(0, inside.top - r.top) : 0;
+      const cutX = clips(s.overflowX) ? Math.max(0, r.right - (inside.left + node.clientWidth)) + Math.max(0, inside.left - r.left) : 0;
+      // Partly cut only: something entirely outside (an off-screen carousel slide) isn't truncated text.
+      const fullyOutside = r.bottom <= inside.top || r.top >= inside.top + node.clientHeight || r.right <= inside.left || r.left >= inside.left + node.clientWidth;
+      if ((cutY > 2 || cutX > 2) && !fullyOutside) {
+        add({ type: "text-clipped-by-container", severity: "medium", element: describe(el), rect: box(r), details: `${describe(node).slice(0, 60)} (overflow hidden) cuts off ${Math.round(Math.max(cutX, cutY))}px of this text.` });
+      }
+      break;
     }
   }
 

@@ -194,7 +194,7 @@ export function createQaServer(ctx: RunContext, browser: BrowserSession) {
 
       tool(
         "browser_layout_check",
-        "Measured layout checks on the current screen: page wider than the viewport, off-screen elements, cut-off or overflowing text, overlapping elements, tap targets too small, uneven spacing between siblings, near-miss alignment. Returns the issues and a screenshot with each one outlined and numbered.",
+        "Measured layout checks on the current screen: page wider than the viewport, off-screen elements, cut-off text (one line with …, cut to N lines, clipped by its own box or by a container) and text spilling out of its box, overlapping elements, tap targets too small, uneven spacing between siblings, near-miss alignment. Returns the issues and a screenshot with each one outlined and numbered.",
         { label: z.string() },
         async ({ label }) => {
           try {

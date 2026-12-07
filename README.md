@@ -7,7 +7,7 @@ An AI tester for web, Android and iOS apps, for Claude Code. Give it a product a
 3. **Asks you** whatever is still unclear. Blocking questions wait for your answer; the rest go ahead on stated assumptions. You approve the doc.
 4. **Writes test cases:** functional, roles and permissions, layout, long text, error states, accessibility. You approve them.
 5. **Checks prerequisites:** sign-in, test data, and which cases are blocked.
-6. **Runs the tests** in a real browser, emulator or simulator, each test case in its own sub-agent so long runs stay lean. Layout cases run at every viewport, the rest at one. On every screen it runs **measured layout checks** (overlap, cut-off text, off-screen content, uneven spacing, misalignment, small tap targets) plus a visual review, and it collects console and network errors. Failures are retried before anything counts as a bug.
+6. **Runs the tests** in a real browser, emulator or simulator, each test case in its own sub-agent so long runs stay lean. Layout cases run at every viewport, the rest at one. On every screen it runs **measured layout checks** (overlap, cut-off text, including text that's clipped or cut to a few lines when it should wrap, off-screen content, uneven spacing, misalignment, small tap targets) plus a visual review, and it collects console and network errors. Failures are retried before anything counts as a bug.
 7. **Saves the runs as Playwright specs** you can rerun without AI. Confirmed bugs are marked `test.fail()`, so the replay tells you when one gets fixed.
 8. **Cleans up** the test data it created.
 9. **Reports** results per platform, and bugs (each approved by you) with the platforms they reproduce on, steps to reproduce, expected vs actual, screenshots, videos and logs. [Example below](#what-you-get).
@@ -88,7 +88,7 @@ Effort is how deeply the model thinks on each step. The agent asks for it at the
 | `xhigh` | Tricky flows: payments, permissions, complex state. Costs noticeably more. |
 | `max` | The most thorough and the most expensive. |
 
-What a run costs depends on the feature's size, the model and the effort. For reference, TodoMVC's "add and complete a todo" (22 test cases, web) cost $2.47 on Haiku; the default model, Opus, at `high` costs several times that. CLI runs stop at `limits.maxBudgetUsd` ($15 by default) and save `usage.json` with the cost, turns and tokens per model. In plugin mode the run uses your Claude Code session's usage.
+What a run costs depends on the feature's size, the model and the effort. For reference, TodoMVC's "add and complete a todo" (24 test cases, web, all run) cost **$0.52** on Haiku at `high` effort, in about 20 minutes. The default model, Opus, costs more per token, so expect a higher figure there; check `usage.json` after your first run. CLI runs stop at `limits.maxBudgetUsd` ($15 by default) and save `usage.json` with the cost, turns and tokens per model. In plugin mode the run uses your Claude Code session's usage.
 
 To keep cost down without testing less, each test case runs in a fresh sub-agent (so screenshots don't pile up in one long conversation), identical screenshots aren't sent to the model twice, page trees can be narrowed to one region, and only layout cases run at every viewport.
 

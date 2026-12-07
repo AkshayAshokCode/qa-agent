@@ -131,7 +131,9 @@ If more than one device is running, pass `-s <serial>` to adb, and use the UDID 
 - overlap
 - uneven spacing and misalignment between siblings
 
-The issues are measured facts. Each one is a bug unless the screenshot shows it's intended. The screen tree doesn't show text truncation, so check for cut-off text in the visual review.
+The issues are measured facts. Each one is a bug unless the screenshot shows it's intended.
+
+**Cut-off text** can't be measured on mobile: the screen tree holds an element's full text even when the screen shows "…" or loses its last lines. So on every screen with long text, compare the text in the tree (`text` on Android, `AXLabel`/`AXValue` on iOS) with what the screenshot shows. If words are missing, or there's a "…" where the doc says the text should wrap onto the next line, it's a bug, unless the doc says that text is truncated and the full text can be reached (a detail screen, an expand control).
 
 ## 5. Mobile test cases to add (Step 4)
 
