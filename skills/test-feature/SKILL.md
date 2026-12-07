@@ -48,7 +48,7 @@ For each mobile platform in the run, read `${CLAUDE_SKILL_DIR}/references/mobile
 
 1. **Readiness comes first.** Run `bash ${CLAUDE_SKILL_DIR}/scripts/mobile-check.sh <android|ios> --target <product>`. It checks this machine (SDKs, emulator/simulator, adb/AXe) and the app (ID, build file, simulator build, device). Show the user what's ready, what's missing, what to do about each, and who does it (you, with their yes, or them). Then work through the list until it prints READY. Nothing is installed without their yes. If the user only asks whether they're ready for mobile testing, do just this step.
 2. **App:** a staging/debug build from the target's `mobile.<platform>` (ask for it and save it to the target if missing), installed on the emulator/simulator.
-3. **Test** with the same workflow, using the mapping in `mobile.md`. Layout checks: `node ${CLAUDE_SKILL_DIR}/scripts/mobile-layout-audit.mjs`.
+3. **Test** with the same workflow, using the mapping in `mobile.md`. Layout checks: `node ${CLAUDE_SKILL_DIR}/scripts/mobile-layout-audit.mjs` with `--screenshot`, which also finds cut-off text.
 
 ## 3. Folders
 

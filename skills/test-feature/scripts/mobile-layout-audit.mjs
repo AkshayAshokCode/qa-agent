@@ -6,11 +6,18 @@
 //       (adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml; dpi from: adb shell wm density)
 //   node mobile-layout-audit.mjs ios <describe-ui.json>
 //       (axe describe-ui --udid <udid> > ui.json)
+//   Add --screenshot <screen.png> (taken at the same moment) to also check for cut-off text.
 //
 // Prints { platform, unit, screen, issues } as JSON. Units are dp (Android) or pt (iOS).
-// Text truncation isn't visible in these trees; that's left to the visual review.
+// The trees hold each element's full text even when the screen shows "…" or loses
+// lines, so cut-off text is found by reading the screenshot (Apple Vision, via
+// screen-text.swift) and comparing it with the tree.
 
-import { readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const [platform, file, ...rest] = process.argv.slice(2);
 if (!["android", "ios"].includes(platform) || !file) {
@@ -227,4 +234,56 @@ for (const parent of shown) {
   }
 }
 
-console.log(JSON.stringify({ platform, unit: platform === "android" ? "dp" : "pt", screen: rectOut({ x: 0, y: 0, ...screen }), issues }, null, 2));
+// Cut-off text: compare what the screenshot shows inside each text element with
+// the element's full text from the tree.
+const notes = [];
+const shot = arg("screenshot");
+if (shot) {
+  const ocr = readScreenText(shot);
+  if (ocr) {
+    const px = ocr.width / screen.w; // screenshot pixels per dp/pt
+    const letters = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+    let checked = 0;
+    for (const el of content) {
+      const full = ownText(el);
+      if (letters(full).length < 12) continue; // short labels: too little to compare reliably
+      if (!fullyVisible(el)) continue; // partly scrolled out of view isn't cut-off text
+      const box = { x: el.rect.x * px - 2 * px, y: el.rect.y * px - 2 * px, w: (el.rect.w + 4) * px, h: (el.rect.h + 4) * px };
+      const inside = ocr.lines.filter((l) => {
+        const cx = l.x + l.w / 2, cy = l.y + l.h / 2;
+        return cx >= box.x && cx <= box.x + box.w && cy >= box.y && cy <= box.y + box.h;
+      }).sort((a, b) => a.y - b.y || a.x - b.x);
+      if (!inside.length) continue;
+      const shown = inside.map((l) => l.text).join(" ").trim();
+      const [f, v] = [letters(full), letters(shown)];
+      // Only compare when the screen shows the same text (custom accessibility labels differ).
+      if (v.length < 4 || !f.startsWith(v.slice(0, Math.min(6, v.length)))) continue;
+      checked++;
+      const ellipsis = /(…|\.\.\.)$/.test(shown) && !/(…|\.\.\.)$/.test(full);
+      if (ellipsis) add("text-truncated", el, `Screen shows "${shown.slice(-60)}" but the full text is "${full.slice(0, 120)}"`);
+      else if (v.length < f.length * 0.85) add("text-cut-off", el, `Screen shows ${v.length} of ${f.length} letters ("${shown.slice(0, 60)}"); the rest of "${full.slice(0, 120)}" is hidden`);
+    }
+    notes.push(`Cut-off text: compared ${checked} text element(s) with the screenshot.`);
+  }
+} else {
+  notes.push("Cut-off text not checked: pass --screenshot <png> taken at the same moment.");
+}
+
+console.log(JSON.stringify({ platform, unit: platform === "android" ? "dp" : "pt", screen: rectOut({ x: 0, y: 0, ...screen }), issues, notes }, null, 2));
+
+// Text recognition with Apple Vision. The Swift script is compiled once and
+// cached, because running it as a script compiles it every time (~40 s).
+function readScreenText(png) {
+  const source = path.join(path.dirname(fileURLToPath(import.meta.url)), "screen-text.swift");
+  const bin = path.join(process.env.QA_HOME ?? path.join(os.homedir(), ".qa-agent"), "bin", "screen-text");
+  try {
+    if (!existsSync(bin) || statSync(bin).mtimeMs < statSync(source).mtimeMs) {
+      mkdirSync(path.dirname(bin), { recursive: true });
+      execFileSync("xcrun", ["swiftc", "-O", source, "-o", bin], { stdio: "pipe" });
+    }
+    return JSON.parse(execFileSync(bin, [png], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 }));
+  } catch (e) {
+    notes.push(`Cut-off text not checked: text recognition needs macOS with Xcode or the Command Line Tools (${String(e.message ?? e).split("\n")[0].slice(0, 120)}). Check for cut-off text in the visual review.`);
+    return null;
+  }
+}

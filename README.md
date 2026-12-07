@@ -74,7 +74,7 @@ npm run doctor -- android --target <product>     # or ios / all; leave out --tar
 
 Add the app to the product file under `mobile` (see [targets/example.json](targets/example.json)): `appId`, and either `app` (the build file) or `buildCommand`. The build must point at staging: requests from a native app can't be blocked by network rules, so this is the production safeguard.
 
-On mobile the agent uses the same workflow, with measured layout checks run on the screen's element tree (tap targets 48dp on Android and 44pt on iOS, overlap, off-screen, edge crowding, unlabeled controls, spacing, alignment). It also adds device cases such as the keyboard, back button, dark mode, large text, rotation, permissions and deep links. Details: [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md).
+On mobile the agent uses the same workflow, with measured layout checks run on the screen's element tree (tap targets 48dp on Android and 44pt on iOS, overlap, off-screen, edge crowding, unlabeled controls, spacing, alignment), plus cut-off text: it reads the text actually shown on the screenshot (Apple's text recognition, macOS) and compares it with the full text in the tree. It also adds device cases such as the keyboard, back button, dark mode, large text, rotation, permissions and deep links. Details: [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md).
 
 ## Effort and cost
 
@@ -180,7 +180,7 @@ In plugin mode the same rules are written into the skill, but the session follow
 |---|---|
 | [skills/test-feature/SKILL.md](skills/test-feature/SKILL.md) | The skill: maps the workflow onto a Claude Code session's tools |
 | [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md) | Mobile setup and the adb / AXe tool mapping |
-| [skills/test-feature/scripts/](skills/test-feature/scripts/) | `mobile-check.sh` (prerequisites) and `mobile-layout-audit.mjs` (mobile layout checks) |
+| [skills/test-feature/scripts/](skills/test-feature/scripts/) | `mobile-check.sh` (prerequisites), `screen-text.swift` (reads the text shown on a screenshot) and `mobile-layout-audit.mjs` (mobile layout checks) |
 | [src/prompt.ts](src/prompt.ts) | The workflow, used by both the plugin and the CLI |
 | [src/layout-audit.js](src/layout-audit.js) | The measured layout checks, run inside the page |
 | [src/agent.ts](src/agent.ts), [src/tools.ts](src/tools.ts), [src/browser.ts](src/browser.ts) | The CLI agent (Claude Agent SDK), its tools and its browser |

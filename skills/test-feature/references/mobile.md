@@ -117,7 +117,7 @@ If more than one device is running, pass `-s <serial>` to adb, and use the UDID 
 | back / home | `adb shell input keyevent BACK` / `HOME` | `axe button home --udid $UDID` (iOS has no back button; use the app's back control or swipe from the left edge) |
 | open a deep link | `adb shell am start -W -a android.intent.action.VIEW -d "<url>" <appId>` | `xcrun simctl openurl booted "<url>"` |
 | `browser_screenshot` | `adb exec-out screencap -p > <run>/screenshots/<name>.png` | `xcrun simctl io booted screenshot <run>/screenshots/<name>.png` |
-| `browser_layout_check` | `node ${CLAUDE_SKILL_DIR}/scripts/mobile-layout-audit.mjs android <step>.xml --density $DENSITY` | `node ${CLAUDE_SKILL_DIR}/scripts/mobile-layout-audit.mjs ios <step>.json` |
+| `browser_layout_check` | Take the screen tree and a screenshot of the same moment, then `node ${CLAUDE_SKILL_DIR}/scripts/mobile-layout-audit.mjs android <step>.xml --density $DENSITY --screenshot <step>.png` | Same: `node ${CLAUDE_SKILL_DIR}/scripts/mobile-layout-audit.mjs ios <step>.json --screenshot <step>.png` |
 | `browser_logs` | `adb logcat -d -t 500 '*:E'` (keep lines from the app's process) | `xcrun simctl spawn booted log show --last 2m --style compact --predicate 'process == "<AppName>"'` |
 | video | Start `adb shell screenrecord /sdcard/<id>.mp4 &`. Stop with `adb shell pkill -INT screenrecord`, then `adb pull /sdcard/<id>.mp4 <run>/videos/`. It's limited to 3 minutes. | Start `xcrun simctl io booted recordVideo --codec=h264 <run>/videos/<id>.mp4 &`. Stop with `kill -INT <pid>`. |
 
@@ -130,10 +130,13 @@ If more than one device is running, pass `-s <serial>` to adb, and use the UDID 
 - unlabeled controls
 - overlap
 - uneven spacing and misalignment between siblings
+- cut-off text (with `--screenshot`): `text-truncated` when the screen shows "…" and `text-cut-off` when lines are missing
 
 The issues are measured facts. Each one is a bug unless the screenshot shows it's intended.
 
-**Cut-off text** can't be measured on mobile: the screen tree holds an element's full text even when the screen shows "…" or loses its last lines. So on every screen with long text, compare the text in the tree (`text` on Android, `AXLabel`/`AXValue` on iOS) with what the screenshot shows. If words are missing, or there's a "…" where the doc says the text should wrap onto the next line, it's a bug, unless the doc says that text is truncated and the full text can be reached (a detail screen, an expand control).
+**Cut-off text:** the screen tree holds an element's full text even when the screen shows "…" or loses its last lines, so the audit reads the screenshot's text with Apple's text recognition and compares the two. Always pass `--screenshot`, taken right after the tree so both show the same moment. Its `notes` say how many text elements were compared. The first run compiles a small helper (about 40 seconds); after that each check takes well under a second. It needs macOS with Xcode or the Command Line Tools; without them the notes say it was skipped, and you check cut-off text in the visual review instead. A cut-off is a bug unless the doc says that text is truncated there and the full text can be reached (a detail screen, an expand control).
+
+**Screen sizes:** truncation depends on the screen. Text that wraps on a large phone can be cut on a smaller one. For layout and long-text cases, also run on a small device (for example iPhone SE / iPhone 16e, or a small Android emulator) if one is available, and list the devices in the report.
 
 ## 5. Mobile test cases to add (Step 4)
 
