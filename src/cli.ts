@@ -1,11 +1,11 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
 import { runAgent } from "./agent.js";
 import {
-  EFFORTS, HOME, ROOT, TARGETS_DIR, buildRunContext, loadConfig, extraHeaders, getTarget, listTargets, repoDir, slugify, storageStatePath, tilde,
+  EFFORTS, HOME, ROOT, SKILL_DIR, TARGETS_DIR, buildRunContext, loadConfig, extraHeaders, getTarget, listTargets, repoDir, slugify, storageStatePath, tilde,
   writeSpecFixtures, type Effort, type RecordMode, type TargetConfig,
 } from "./config.js";
 import { ask, closeTerminal, color } from "./terminal.js";
@@ -261,12 +261,15 @@ function replay(args: string[]) {
 // location in place of the plugin root. Outside a plugin there's no prefix,
 // so it's named qa-agent rather than test-feature.
 function installSkill() {
-  const template = readFileSync(path.join(ROOT, "skills", "test-feature", "SKILL.md"), "utf8");
-  const dest = path.join(os.homedir(), ".claude", "skills", "qa-agent", "SKILL.md");
-  mkdirSync(path.dirname(dest), { recursive: true });
-  writeFileSync(dest, template.replaceAll("${CLAUDE_PLUGIN_ROOT}", ROOT).replaceAll("${CLAUDE_SKILL_DIR}", path.join(ROOT, "skills", "test-feature")).replace(/^name: .*$/m, "name: qa-agent"));
+  // The skill folder is self-contained: copy all of it, under the name qa-agent so the command is /qa-agent.
+  const dest = path.join(os.homedir(), ".claude", "skills", "qa-agent");
+  rmSync(dest, { recursive: true, force: true });
+  cpSync(SKILL_DIR, dest, { recursive: true });
+  const skillFile = path.join(dest, "SKILL.md");
+  writeFileSync(skillFile, readFileSync(skillFile, "utf8").replace(/^name: .*$/m, "name: qa-agent"));
   console.log(color.green(`Installed ${dest}`));
   console.log("In any Claude Code session: /qa-agent <target> <feature>   (restart open sessions if it doesn't appear)");
+  console.log(color.dim("This is a copy: run it again after you pull changes."));
 }
 
 // Secrets referenced as "env:NAME" in targets live in ~/.qa-agent/.env.

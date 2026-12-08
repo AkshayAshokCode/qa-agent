@@ -1,8 +1,8 @@
 # Mobile testing (Android emulator / iOS simulator)
 
-Read this when a run includes Android or iOS. The workflow (Steps 1–10 in `src/prompt.ts`) is the same; this file covers setup and how each workflow tool maps onto device commands.
+Read this when a run includes Android or iOS. The workflow (Steps 1–10 in `references/workflow.md`) is the same; this file covers setup and how each workflow tool maps onto device commands.
 
-Paths in this file aren't filled in for you. `${CLAUDE_SKILL_DIR}` is the folder that contains this file's `references/` folder (the path you read this file from, without `/references/mobile.md`). `${CLAUDE_PLUGIN_ROOT}` is the "Agent files" path given in SKILL.md.
+Paths in this file that start with `scripts/` or `assets/` are inside the skill's folder: the folder that contains this file's `references/` folder (the path you read this file from, without `/references/mobile.md`). Use their full paths when you run them.
 
 ## 1. Readiness: get the user to "ready" first
 
@@ -11,7 +11,7 @@ The goal of this step: the user knows exactly what's missing, what to add or ins
 ### Run the check
 
 ```bash
-bash ${CLAUDE_SKILL_DIR}/scripts/mobile-check.sh <android|ios|all> --target <product>
+bash scripts/mobile-check.sh <android|ios|all> --target <product>
 ```
 
 `<product>` is a product name from `~/.qa-agent/targets/` or a path to a product file. If there's no product yet, leave out `--target` and the check covers only the machine. The check changes nothing.
@@ -63,7 +63,7 @@ If the user stops partway, leave them the remaining list so they can pick it up 
 
 ## 2. The app
 
-The target's `mobile.android` / `mobile.ios` (see `${CLAUDE_PLUGIN_ROOT}/targets/example.json`) holds:
+The target's `mobile.android` / `mobile.ios` (see `assets/target-example.json`) holds:
 - `appId`: the package name or bundle ID.
 - `app`: a build file.
 - `buildCommand`: how to build it.
@@ -117,7 +117,7 @@ If more than one device is running, pass `-s <serial>` to adb, and use the UDID 
 | back / home | `adb shell input keyevent BACK` / `HOME` | `axe button home --udid $UDID` (iOS has no back button; use the app's back control or swipe from the left edge) |
 | open a deep link | `adb shell am start -W -a android.intent.action.VIEW -d "<url>" <appId>` | `xcrun simctl openurl booted "<url>"` |
 | `browser_screenshot` | `adb exec-out screencap -p > <run>/screenshots/<name>.png` | `xcrun simctl io booted screenshot <run>/screenshots/<name>.png` |
-| `browser_layout_check` | Take the screen tree and a screenshot of the same moment, then `node ${CLAUDE_SKILL_DIR}/scripts/mobile-layout-audit.mjs android <step>.xml --density $DENSITY --screenshot <step>.png` | Same: `node ${CLAUDE_SKILL_DIR}/scripts/mobile-layout-audit.mjs ios <step>.json --screenshot <step>.png` |
+| `browser_layout_check` | Take the screen tree and a screenshot of the same moment, then `node scripts/mobile-layout-audit.mjs android <step>.xml --density $DENSITY --screenshot <step>.png` | Same: `node scripts/mobile-layout-audit.mjs ios <step>.json --screenshot <step>.png` |
 | `browser_logs` | `adb logcat -d -t 500 '*:E'` (keep lines from the app's process) | `xcrun simctl spawn booted log show --last 2m --style compact --predicate 'process == "<AppName>"'` |
 | video | Start `adb shell screenrecord /sdcard/<id>.mp4 &`. Stop with `adb shell pkill -INT screenrecord`, then `adb pull /sdcard/<id>.mp4 <run>/videos/`. It's limited to 3 minutes. | Start `xcrun simctl io booted recordVideo --codec=h264 <run>/videos/<id>.mp4 &`. Stop with `kill -INT <pid>`. |
 

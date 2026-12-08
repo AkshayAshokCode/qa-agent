@@ -2,9 +2,9 @@ import { mkdirSync, readFileSync, renameSync, rmSync, existsSync, appendFileSync
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from "playwright";
-import { ROOT, extraHeaders, slugify, type RunContext } from "./config.js";
+import { SKILL_DIR, extraHeaders, slugify, type RunContext } from "./config.js";
 
-const LAYOUT_AUDIT_SRC = readFileSync(path.join(ROOT, "src", "layout-audit.js"), "utf8").trim();
+const LAYOUT_AUDIT_SRC = readFileSync(path.join(SKILL_DIR, "scripts", "layout-audit.js"), "utf8").trim();
 
 export type Target =
   | { role: string; name?: string; exact?: boolean }

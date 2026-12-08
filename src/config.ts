@@ -4,6 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The skill folder holds the workflow, the layout check and the default settings, so it works on its own.
+export const SKILL_DIR = path.join(ROOT, "skills", "test-feature");
 // Your products, sign-ins, clones and results. They live outside the checkout,
 // so updating the agent (git pull or a plugin update) never touches them.
 export const HOME = process.env.QA_HOME ? path.resolve(process.env.QA_HOME) : path.join(os.homedir(), ".qa-agent");
@@ -15,7 +17,7 @@ export const EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof EFFORTS)[number];
 export type Platform = "web" | "android" | "ios";
 
-// One product under test. Lives in ~/.qa-agent/targets/<name>.json; targets/example.json shows every field.
+// One product under test. Lives in ~/.qa-agent/targets/<name>.json; skills/test-feature/assets/target-example.json shows every field.
 export type TargetConfig = {
   name: string;
   description?: string;
@@ -88,7 +90,7 @@ export type RunContext = {
 
 // Defaults ship with the agent; ~/.qa-agent/qa.config.json can override any top-level key.
 export function loadConfig(): GlobalConfig {
-  const defaults = JSON.parse(readFileSync(path.join(ROOT, "qa.config.json"), "utf8"));
+  const defaults = JSON.parse(readFileSync(path.join(SKILL_DIR, "assets", "qa.config.json"), "utf8"));
   const local = path.join(HOME, "qa.config.json");
   return existsSync(local) ? { ...defaults, ...JSON.parse(readFileSync(local, "utf8")) } : defaults;
 }

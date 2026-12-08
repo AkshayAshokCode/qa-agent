@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Measured layout checks for a mobile screen, from its accessibility tree.
-// The mobile counterpart of src/layout-audit.js. Plain Node, no dependencies.
+// The mobile counterpart of layout-audit.js. Plain Node, no dependencies.
 //
 //   node mobile-layout-audit.mjs android <uiautomator.xml> --density <dpi>
 //       (adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml; dpi from: adb shell wm density)

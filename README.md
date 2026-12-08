@@ -1,6 +1,6 @@
 # QA agent
 
-An AI tester for web, Android and iOS apps, for Claude Code. Give it a product and a feature and it:
+An AI tester for web, Android and iOS apps, for Claude Code and other AI coding agents that support [Agent Skills](https://agentskills.io) (Codex, Cursor, Gemini CLI, GitHub Copilot, …). Give it a product and a feature and it:
 
 1. **Asks what to test on and how hard to think:** the platforms (web, Android, iOS; it suggests the ones the feature ships on; the CLI runs web) and the effort level ([below](#effort-and-cost)).
 2. **Learns the feature** from the product's spec, its source code (if you give it access) and by walking through the product, then writes `features/<feature>.md`. If it can't find a spec, it asks you for one (paste it, or save it in `product-docs/`) or offers to write one for you to approve, because every expected result comes from it.
@@ -15,6 +15,80 @@ An AI tester for web, Android and iOS apps, for Claude Code. Give it a product a
 
 > [!NOTE]
 > The agent is an assistant, not a gate. Review its bugs and test cases before acting on them, and point it at staging, not production.
+
+## Install
+
+### Claude Code (recommended)
+
+Install it as a plugin. Run these in your **terminal**:
+
+```bash
+claude plugin marketplace add AkshayAshokCode/qa-agent
+claude plugin install qa-agent@qa-agent
+```
+
+Or type them in the **Claude Code chat** in the terminal app, with a slash: `/plugin marketplace add AkshayAshokCode/qa-agent`, then `/plugin install qa-agent@qa-agent`. The VS Code extension doesn't have `/plugin`, so use the terminal commands there. Then restart Claude Code (in VS Code: **Developer: Reload Window**).
+
+<details>
+<summary><code>zsh: command not found: claude</code>?</summary>
+
+The `claude` command isn't installed, or your shell can't find it. Install it, and add its folder to your PATH:
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc && source ~/.zshrc
+claude --version
+```
+
+(For bash, use `~/.bashrc` instead of `~/.zshrc`.)
+</details>
+
+**Update:** `claude plugin marketplace update qa-agent` (or `/plugin marketplace update qa-agent`).
+
+### Codex, Cursor, Gemini CLI, GitHub Copilot and other agents
+
+The skill follows the open [Agent Skills](https://agentskills.io) standard, so any agent that reads `SKILL.md` can use it. Install it with the [skills](https://github.com/vercel-labs/skills) CLI (needs Node.js 22.20+), which finds the agents on your machine and puts the skill where each one looks:
+
+```bash
+npx skills add AkshayAshokCode/qa-agent -g              # every agent it finds, for your user
+npx skills add AkshayAshokCode/qa-agent -g -a codex     # or pick agents: codex, cursor, gemini-cli, github-copilot, …
+```
+
+<details>
+<summary>Or copy it by hand</summary>
+
+Copy the whole [skills/test-feature/](skills/test-feature/) folder (not just `SKILL.md`: it needs its `references/`, `scripts/` and `assets/`) into your agent's skills folder:
+
+| Agent | For your user | For one project |
+|---|---|---|
+| Claude Code | `~/.claude/skills/` | `.claude/skills/` |
+| Codex | `~/.agents/skills/` | `.agents/skills/` |
+| Cursor | `~/.cursor/skills/` | `.agents/skills/` |
+| Gemini CLI | `~/.gemini/skills/` | `.agents/skills/` |
+| GitHub Copilot | `~/.copilot/skills/` | `.agents/skills/` |
+
+```bash
+git clone https://github.com/AkshayAshokCode/qa-agent
+cp -r qa-agent/skills/test-feature ~/.agents/skills/      # e.g. for Codex
+```
+</details>
+
+### What works where
+
+| | Claude Code | Other agents |
+|---|---|---|
+| The workflow, test cases, report, layout checks, mobile | ✅ | ✅ |
+| Pick-an-option questions | ✅ | If the agent has a multiple-choice question tool; otherwise numbered questions in chat |
+| One sub-agent per test case | ✅ | If the agent has sub-agents; otherwise cases run one after another |
+| Web testing | Needs a browser tool, e.g. Claude in Chrome | Needs a browser tool, e.g. a Playwright MCP server |
+| Effort level per run | ✅ | If the agent lets you set its reasoning level |
+| Tested | ✅ | Not yet: follows the standard, but hasn't been run in each agent. [Issues](https://github.com/AkshayAshokCode/qa-agent/issues) welcome. |
+
+The [CLI](#install-the-cli) runs on its own, without any of these agents, but only with Claude: it's built on the Claude Agent SDK.
+
+### Use it
+
+Ask your agent, e.g. "test checkout on my-app" or "test this app on Android". In Claude Code you can also run `/qa-agent:test-feature <product> <feature>`. If you don't name a product, it assumes the one your session is about (what you've been discussing, or the repo you're in), works out the platforms from its code (Gradle → Android, Xcode project → iOS, a web framework → web), and asks you to confirm both before it starts. The first time it sees a product, it sets it up with you.
 
 ## What you get
 
@@ -72,7 +146,7 @@ npm run doctor -- android --target <product>     # or ios / all; leave out --tar
 | Layout checks | Node.js 18+ | Node.js 18+ |
 | The app | A staging/debug `.apk` (or a command to build one) | A simulator `.app` built with `-sdk iphonesimulator`. App Store/TestFlight builds don't run on the simulator. |
 
-Add the app to the product file under `mobile` (see [targets/example.json](targets/example.json)): `appId`, and either `app` (the build file) or `buildCommand`. The build must point at staging: requests from a native app can't be blocked by network rules, so this is the production safeguard.
+Add the app to the product file under `mobile` (see [the example](skills/test-feature/assets/target-example.json)): `appId`, and either `app` (the build file) or `buildCommand`. The build must point at staging: requests from a native app can't be blocked by network rules, so this is the production safeguard.
 
 On mobile the agent uses the same workflow, with measured layout checks run on the screen's element tree (tap targets 48dp on Android and 44pt on iOS, overlap, off-screen, edge crowding, unlabeled controls, spacing, alignment), plus cut-off text: it reads the text actually shown on the screenshot (Apple's text recognition, macOS) and compares it with the full text in the tree. It also adds device cases such as the keyboard, back button, dark mode, large text, rotation, permissions and deep links. Details: [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md).
 
@@ -88,33 +162,20 @@ Effort is how deeply the model thinks on each step. The agent asks for it at the
 | `xhigh` | Tricky flows: payments, permissions, complex state. Costs noticeably more. |
 | `max` | The most thorough and the most expensive. |
 
-What a run costs depends on the feature's size, the model and the effort. For reference, TodoMVC's "add and complete a todo" (24 test cases, web, all run) cost **$0.52** on Haiku at `high` effort, in about 20 minutes. The default model, Opus, costs more per token, so expect a higher figure there; check `usage.json` after your first run. CLI runs stop at `limits.maxBudgetUsd` ($15 by default) and save `usage.json` with the cost, turns and tokens per model. In plugin mode the run uses your Claude Code session's usage.
+What a run costs depends on the feature's size, the model and the effort. For reference, TodoMVC's "add and complete a todo" (24 test cases, web, all run) cost **$0.52** on Haiku at `high` effort, in about 20 minutes. The default model, Opus, costs more per token, so expect a higher figure there; check `usage.json` after your first run. CLI runs stop at `limits.maxBudgetUsd` ($15 by default) and save `usage.json` with the cost, turns and tokens per model. As a skill, the run uses your agent's own usage.
 
 To keep cost down without testing less, each test case runs in a fresh sub-agent (so screenshots don't pile up in one long conversation), identical screenshots aren't sent to the model twice, page trees can be narrowed to one region, and only layout cases run at every viewport.
 
-## Two ways to use it
+## Skill or CLI
 
-| | Plugin (in a Claude Code session) | CLI (`npm run qa`) |
+| | Skill (in Claude Code or another agent) | CLI (`npm run qa`) |
 |---|---|---|
-| Install | Two commands, nothing to build | Clone, `npm install` |
-| Browser | The session's own browser (e.g. Claude in Chrome) | Its own Playwright browser |
-| Safety rules | Instructions the session follows | Enforced in code: production blocked at the network level, risky clicks need your yes, file access sandboxed |
-| Videos, layout overlay, replay | Depends on the session's browser | Built in |
+| Install | One or two commands, nothing to build ([above](#install)) | Clone, `npm install` ([below](#install-the-cli)) |
+| Browser | The agent's own browser tool (e.g. Claude in Chrome) | Its own Playwright browser |
+| Safety rules | Instructions the agent follows | Enforced in code: production blocked at the network level, risky clicks need your yes, file access sandboxed |
+| Videos, layout overlay, replay | Depends on the agent's browser | Built in |
 
-Both use the same workflow ([src/prompt.ts](src/prompt.ts)) and the same data folder, so you can switch between them.
-
-## Install as a plugin
-
-In Claude Code:
-
-```
-/plugin marketplace add AkshayAshokCode/qa-agent
-/plugin install qa-agent@qa-agent
-```
-
-Then ask "test checkout on my-app", or run `/qa-agent:test-feature <product> <feature>`. The first time you name a product, it sets it up with you. If you don't name one, it assumes the product your session is about (what you've been discussing, or the repo you're in), works out the platforms from its code (Gradle → Android, Xcode project → iOS, a web framework → web), and asks you to confirm both before it starts.
-
-Update with `/plugin marketplace update qa-agent`.
+Both use the same workflow ([workflow.md](skills/test-feature/references/workflow.md)) and the same data folder, so you can switch between them.
 
 ## Install the CLI
 
@@ -136,7 +197,7 @@ npm run targets                                             # list your products
 npm run doctor                                              # check mobile testing prerequisites
 ```
 
-To use a clone as a skill without the plugin system, run `npm run install-skill`; then `/qa-agent <product> <feature>` works in any session.
+To use a clone as a Claude Code skill without the plugin system, run `npm run install-skill`; then `/qa-agent <product> <feature>` works in any session. This copies the skill folder, so rerun it after you pull changes. The plugin updates itself instead.
 
 ## Your data (`~/.qa-agent`)
 
@@ -144,11 +205,11 @@ Nothing about your products lives in this repo. Everything is in `~/.qa-agent` (
 
 | Path | What |
 |---|---|
-| `targets/<product>.json` | One file per product ([example](targets/example.json)) |
+| `targets/<product>.json` | One file per product ([example](skills/test-feature/assets/target-example.json)) |
 | `.env` | Secrets that targets reference as `"env:NAME"` |
 | `.auth/` | Saved sign-ins from `npm run login`. Treat them like passwords. |
 | `workspace/<product>/` | Product code cloned from `repo.url` |
-| `qa.config.json` | Optional overrides for [the defaults](qa.config.json): model, default effort, budget, viewports, risky words |
+| `qa.config.json` | Optional overrides for [the defaults](skills/test-feature/assets/qa.config.json): model, default effort, budget, viewports, risky words |
 | `output/<product>/` | `product-docs/` (specs you gave it), `features/`, `test-cases/`, `specs/`, `app-memory.md`, and `runs/<time>-<feature>/` with the report, screenshots, videos, logs, test data and `usage.json` (cost, turns and tokens per model) |
 
 ### Product fields
@@ -172,23 +233,24 @@ Nothing about your products lives in this repo. Everything is in `~/.qa-agent` (
 - It never types credentials; it uses the saved session.
 - Each run is capped by `limits.maxBudgetUsd` and `limits.maxTurns` (override per run with `QA_MAX_BUDGET_USD` / `QA_MAX_TURNS`; `QA_MODEL` picks another model).
 
-In plugin mode the same rules are written into the skill, but the session follows them rather than code enforcing them.
+As a skill, the same rules are written into it, but the agent follows them rather than code enforcing them.
 
 ## What's inside
 
 | Path | What |
 |---|---|
-| [skills/test-feature/SKILL.md](skills/test-feature/SKILL.md) | The skill: maps the workflow onto a Claude Code session's tools |
-| [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md) | Mobile setup and the adb / AXe tool mapping |
-| [skills/test-feature/scripts/](skills/test-feature/scripts/) | `mobile-check.sh` (prerequisites), `screen-text.swift` (reads the text shown on a screenshot) and `mobile-layout-audit.mjs` (mobile layout checks) |
-| [src/prompt.ts](src/prompt.ts) | The workflow, used by both the plugin and the CLI |
-| [src/layout-audit.js](src/layout-audit.js) | The measured layout checks, run inside the page |
-| [src/agent.ts](src/agent.ts), [src/tools.ts](src/tools.ts), [src/browser.ts](src/browser.ts) | The CLI agent (Claude Agent SDK), its tools and its browser |
+| [skills/test-feature/](skills/test-feature/) | The skill, self-contained: everything an agent needs is in this folder |
+| [SKILL.md](skills/test-feature/SKILL.md) | Maps the workflow onto the agent's own tools |
+| [references/workflow.md](skills/test-feature/references/workflow.md), [references/test-runner.md](skills/test-feature/references/test-runner.md) | The workflow and the per-test-case runner, used by both the skill and the CLI |
+| [references/mobile.md](skills/test-feature/references/mobile.md) | Mobile setup and the adb / AXe tool mapping |
+| [scripts/](skills/test-feature/scripts/) | `layout-audit.js` (measured layout checks, run inside the page), `mobile-check.sh` (prerequisites), `mobile-layout-audit.mjs` (mobile layout checks) and `screen-text.swift` (reads the text shown on a screenshot) |
+| [assets/](skills/test-feature/assets/) | `qa.config.json` (default settings) and `target-example.json` (an example product file) |
+| [src/](src/) | The CLI: [agent.ts](src/agent.ts) (Claude Agent SDK), [tools.ts](src/tools.ts), [browser.ts](src/browser.ts), and [prompt.ts](src/prompt.ts), which fills in the workflow's placeholders |
 | [.claude-plugin/](.claude-plugin/) | Plugin and marketplace manifests |
 
 ## Not in v1 yet
 
-Mobile in the CLI (mobile runs work in the plugin), automated replay of mobile runs, Figma comparison, bug tracker integration (Jira/Linear/GitHub), Slack summaries, CI/nightly runs, change-based test selection, test inboxes for email/OTP, and a seeded-bug eval that measures the agent itself.
+Mobile in the CLI (mobile runs work in the skill), automated replay of mobile runs, Figma comparison, bug tracker integration (Jira/Linear/GitHub), Slack summaries, CI/nightly runs, change-based test selection, test inboxes for email/OTP, and a seeded-bug eval that measures the agent itself.
 
 ## Contributing
 
