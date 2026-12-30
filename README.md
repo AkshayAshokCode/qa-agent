@@ -43,7 +43,12 @@ claude --version
 (For bash, use `~/.bashrc` instead of `~/.zshrc`.)
 </details>
 
-**Update:** `claude plugin marketplace update qa-agent` (or `/plugin marketplace update qa-agent`).
+**Update:** refresh the list, update the plugin, then restart Claude Code:
+
+```bash
+claude plugin marketplace update qa-agent
+claude plugin update qa-agent@qa-agent
+```
 
 ### Codex, Cursor, Gemini CLI, GitHub Copilot and other agents
 
@@ -146,9 +151,9 @@ npm run doctor -- android --target <product>     # or ios / all; leave out --tar
 | Layout checks | Node.js 18+ | Node.js 18+ |
 | The app | A staging/debug `.apk` (or a command to build one) | A simulator `.app` built with `-sdk iphonesimulator`. App Store/TestFlight builds don't run on the simulator. |
 
-Add the app to the product file under `mobile` (see [the example](skills/test-feature/assets/target-example.json)): `appId`, and either `app` (the build file) or `buildCommand`. The build must point at staging: requests from a native app can't be blocked by network rules, so this is the production safeguard.
+Add the app to the product file under `mobile` (see [the example](skills/test-feature/assets/target-example.json), or [this one](skills/test-feature/assets/target-example-offline.json) for an app with no server or sign-in): `appId`, and either `app` (the build file) or `buildCommand`. The build must point at staging: requests from a native app can't be blocked by network rules, so this is the production safeguard.
 
-On mobile the agent uses the same workflow, with measured layout checks run on the screen's element tree (tap targets 48dp on Android and 44pt on iOS, overlap, off-screen, edge crowding, unlabeled controls, spacing, alignment), plus cut-off text: it reads the text actually shown on the screenshot (Apple's text recognition, macOS) and compares it with the full text in the tree. It also adds device cases such as the keyboard, back button, dark mode, large text, rotation, permissions and deep links. Details: [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md).
+On mobile the agent uses the same workflow, with measured layout checks run on the screen's element tree (tap targets 48dp on Android and 44pt on iOS, overlap, off-screen, edge crowding, unlabeled and symbol-only controls, spacing, alignment), plus cut-off text and numbers broken over two lines: it reads the text actually shown on the screenshot (Apple's text recognition, macOS) and compares it with the full text in the tree. It also adds device cases such as the keyboard, back button, dark mode, large text, rotation, permissions, deep links, the system ending the app mid-task, and when notifications really arrive. Details: [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md).
 
 ## Effort and cost
 
@@ -223,6 +228,8 @@ Nothing about your products lives in this repo. Everything is in `~/.qa-agent` (
 | `auth` | `none`, or `saved-session` with `loginPath` and how users sign in |
 | `extraHeaders` | Sent only to the app's own origin, e.g. a staging protection bypass. `"env:NAME"` reads from `.env`. |
 | `riskyActions` | Extra words that make a click need your yes, on top of the global list |
+| `safeActions` | Words from the global risky list that are harmless in this product (e.g. "finish" in a workout app), so they don't stop to ask |
+| `backend` | `"none"` for an app with no server: skips the staging question |
 | `notes` | Anything the tester should know: test accounts, areas to avoid |
 
 ## Safety (CLI)
@@ -243,18 +250,19 @@ As a skill, the same rules are written into it, but the agent follows them rathe
 | [SKILL.md](skills/test-feature/SKILL.md) | Maps the workflow onto the agent's own tools |
 | [references/workflow.md](skills/test-feature/references/workflow.md), [references/test-runner.md](skills/test-feature/references/test-runner.md) | The workflow and the per-test-case runner, used by both the skill and the CLI |
 | [references/mobile.md](skills/test-feature/references/mobile.md) | Mobile setup and the adb / AXe tool mapping |
-| [scripts/](skills/test-feature/scripts/) | `layout-audit.js` (measured layout checks, run inside the page), `mobile-check.sh` (prerequisites), `mobile-layout-audit.mjs` (mobile layout checks) and `screen-text.swift` (reads the text shown on a screenshot) |
+| [scripts/](skills/test-feature/scripts/) | `layout-audit.js` (measured layout checks, run inside the page), `mobile-check.sh` (prerequisites), `mobile-layout-audit.mjs` (mobile layout checks), `mobile-ui.mjs` (reads and taps a mobile screen by name), their helpers `mobile-tree.mjs` and `png.mjs`, and `screen-text.swift` (reads the text shown on a screenshot) |
+| [tests/](tests/) | Made-up screens with planted bugs that measure the mobile layout checks (`npm test`) |
 | [assets/](skills/test-feature/assets/) | `qa.config.json` (default settings) and `target-example.json` (an example product file) |
 | [src/](src/) | The CLI: [agent.ts](src/agent.ts) (Claude Agent SDK), [tools.ts](src/tools.ts), [browser.ts](src/browser.ts), and [prompt.ts](src/prompt.ts), which fills in the workflow's placeholders |
 | [.claude-plugin/](.claude-plugin/) | Plugin and marketplace manifests |
 
 ## Not in v1 yet
 
-Mobile in the CLI (mobile runs work in the skill), automated replay of mobile runs, Figma comparison, bug tracker integration (Jira/Linear/GitHub), Slack summaries, CI/nightly runs, change-based test selection, test inboxes for email/OTP, and a seeded-bug eval that measures the agent itself.
+Mobile in the CLI (mobile runs work in the skill), automated replay of mobile runs, Figma comparison, bug tracker integration (Jira/Linear/GitHub), Slack summaries, CI/nightly runs, change-based test selection, test inboxes for email/OTP, and a seeded-bug eval that measures the whole agent (the mobile layout checks have one: `npm test`).
 
 ## Contributing
 
-Issues and pull requests are welcome. Run `npm run typecheck` and `claude plugin validate .` before opening a PR. For changes to the workflow, include a test run on a public app (e.g. `https://demo.playwright.dev/todomvc`).
+Issues and pull requests are welcome. Run `npm test`, `npm run typecheck` and `claude plugin validate .` before opening a PR. For changes to the workflow, include a test run on a public app (e.g. `https://demo.playwright.dev/todomvc`).
 
 ## License
 

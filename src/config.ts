@@ -32,6 +32,8 @@ export type TargetConfig = {
   platforms?: Partial<Record<Platform, string>>;
   // Native apps to test on the Android emulator / iOS simulator (plugin mode).
   mobile?: Partial<Record<"android" | "ios", MobileApp>>;
+  // "none": the app has no server at all, so there's no staging or production to tell apart.
+  backend?: "none";
   auth: {
     // "none": public app. "saved-session": a person signs in once (npm run login) and the session is reused.
     type: "none" | "saved-session";
@@ -44,6 +46,9 @@ export type TargetConfig = {
   extraHeaders?: Record<string, string>;
   // Extra words that mark a click as risky, on top of the global defaults.
   riskyActions?: string[];
+  // Words from the global list that are harmless in this product (e.g. "finish" ends a
+  // workout), so they don't stop to ask. The user decides these, not the agent.
+  safeActions?: string[];
   // Anything else the agent should know about the product.
   notes?: string;
 };
@@ -141,6 +146,12 @@ export function writeSpecFixtures(targetName: string) {
   writeFileSync(path.join(specs, "package.json"), `{ "type": "module" }\n`);
 }
 
+// The product's own risky words always win over its safe ones.
+export function riskyWords(config: Pick<GlobalConfig, "riskyActions">, target: Pick<TargetConfig, "riskyActions" | "safeActions">): string[] {
+  const safe = new Set((target.safeActions ?? []).map((w) => w.toLowerCase()));
+  return [...config.riskyActions.filter((w) => !safe.has(w.toLowerCase())), ...(target.riskyActions ?? [])];
+}
+
 // Resolves "env:NAME" values; headers whose variable is unset are dropped.
 export function extraHeaders(target: TargetConfig): Record<string, string> {
   const out: Record<string, string> = {};
@@ -177,7 +188,7 @@ export function buildRunContext(opts: {
       maxTurns: Number(process.env.QA_MAX_TURNS ?? config.limits.maxTurns),
     },
     viewports: config.viewports,
-    riskyActions: [...config.riskyActions, ...(target.riskyActions ?? [])],
+    riskyActions: riskyWords(config, target),
     feature: opts.feature,
     recordMode: opts.recordMode,
     allowProduction: opts.allowProduction,

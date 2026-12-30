@@ -74,7 +74,7 @@ field() {
     const t = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
     const [p, k] = process.argv.slice(2);
     const m = (t.mobile ?? {})[p];
-    const v = k === "section" ? (m ? "yes" : "") : k === "auth" ? t.auth?.type : k === "code" ? (m?.repo?.path ?? m?.repo?.url ?? t.repo?.path ?? t.repo?.url ?? "") : k === "ownrepo" ? (m?.repo ? "yes" : "") : m?.[k];
+    const v = k === "section" ? (m ? "yes" : "") : k === "auth" ? t.auth?.type : k === "backend" ? t.backend : k === "code" ? (m?.repo?.path ?? m?.repo?.url ?? t.repo?.path ?? t.repo?.url ?? "") : k === "ownrepo" ? (m?.repo ? "yes" : "") : m?.[k];
     if (v) process.stdout.write(String(v));
   ' "$target" "$1" "$2" 2>/dev/null
 }
@@ -220,7 +220,7 @@ if [ "$want" = "all" ] || [ "$want" = "android" ]; then
       if [ -n "$running" ] && [ -n "$appId" ]; then
         "$adb" shell pm list packages "$appId" 2>/dev/null | grep -qx "package:$appId" && info "$appId is already installed on $running." || info "$appId isn't installed on $running yet; the agent installs it."
       fi
-      ask "Android: does this build talk to staging (not production)?"
+      [ "$(field android backend)" = none ] && info "The product file says this app has no server, so there's no staging build to confirm." || ask "Android: does this build talk to staging (not production)?"
     fi
   fi
 fi
@@ -293,7 +293,7 @@ if [ "$want" = "all" ] || [ "$want" = "ios" ]; then
       if [ -n "$booted" ] && [ -n "$appId" ]; then
         xcrun simctl get_app_container booted "$appId" >/dev/null 2>&1 && info "$appId is already installed on $booted." || info "$appId isn't installed on $booted yet; the agent installs it."
       fi
-      ask "iOS: does this build talk to staging (not production)?"
+      [ "$(field ios backend)" = none ] && info "The product file says this app has no server, so there's no staging build to confirm." || ask "iOS: does this build talk to staging (not production)?"
     fi
   fi
 fi

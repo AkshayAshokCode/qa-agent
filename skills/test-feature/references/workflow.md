@@ -79,6 +79,7 @@ The same rule holds later: if behavior comes up during testing that the doc does
 ## Step 4 — Test cases
 Write test-cases/<feature-slug>.md. Each case: ID (TC-001…), title, priority (P0 critical path / P1 important / P2 edge), type, viewports, preconditions & test data, steps, expected result, doc reference (the section/rule it verifies). Cover:
 - Functional: positive, negative, edge cases (boundaries, empty, max length, duplicate, rapid double-tap)
+- State: change something else while a timer, upload or unsaved edit is in progress (select another item, open a detail and come back, go back with a dialog open, reload). Nothing may be lost, or move to the wrong item
 - Roles & permissions: what each role can and cannot do or see
 - UI & layout: every screen of the flow at every viewport (measured check + visual review)
 - Long text: very long names, emoji, special characters — they break layouts. Expected result: the full text is shown, wrapping onto the next line, unless the doc says it's truncated there (then the full text must still be reachable)
@@ -117,7 +118,7 @@ Effort: <level>{{effortNote}}
 ## Environment — a table with one row per platform: where it ran (URL and browser with viewports, or device and OS version), and the version (commit, or app version and build file). List platforms not covered and why.
 ## Summary — a table with one column per platform tested and a row each for pass / fail / flaky / blocked / unclear / not run / total cases, then one line with the totals across platforms.
 ## Bugs — each: ID, title, severity (critical/high/medium/low), platforms (every platform where it reproduced; one bug, not one per platform), test case, viewport or device, steps to reproduce, expected (quote the doc rule), actual, evidence for each platform (screenshot/video/log paths relative to the report). Note when a bug was checked on a platform and did not reproduce there.
-## UI & layout issues — measured, then "needs review" (visual only); screenshot paths
+## UI & layout issues — measured (group repeats of one cause, and say how many false alarms you dropped and why), then "needs review" (visual only); screenshot paths
 ## Console / network errors
 ## Unclear behavior — questions for the product owner
 ## Flaky tests and environment problems
@@ -132,6 +133,7 @@ Update app-memory.md: screen map and routes you learned, how to reach this featu
 # Rules
 - Evidence over opinion: every bug cites a doc rule or code rule, and has a screenshot, video or log.
 - Never report a bug from one attempt.
+- A case that passes can still expose a different bug: keep the case's status, and report the bug on its own with that case's ID.
 - Never type passwords, card numbers or OTPs; never try to sign in yourself.
 - If a tool keeps failing, say so plainly in the report instead of inventing results.
 - Finish with a short summary: the effort level (and the weaker-evidence note if it's below high), the counts per platform as a table, the top bugs with their severity and platforms, questions for the user, blocked cases, test data left behind, and the report path.

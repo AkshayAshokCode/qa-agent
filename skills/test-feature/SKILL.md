@@ -23,6 +23,8 @@ When a question has a few clear answers (confirm the product, the platforms, the
 - Use `multiSelect` when more than one answer can apply (platforms, features).
 - Say what you found in the question or the option descriptions, since the user may see only the question dialog.
 
+**If the user told you to decide yourself** ("use your judgment", "don't ask me"), don't stop for the approvals in the workflow (the feature doc, the test cases, each bug) or for non-blocking questions. Take the assumption you'd have recommended, record it in the doc, mark bugs "not yet reviewed by you" in the report, and list every assumption at the end. This never covers the hard rules at the end of this file: risky clicks, production, sign-in and installs still need their own yes.
+
 Ask in chat only for open-ended answers (a spec, a URL, a description of expected behavior). If your agent has no question tool, ask in chat as a numbered list with lettered options and your suggestion marked, so the user can answer briefly (e.g. "1a, 2b").
 
 ## 1. Product
@@ -52,9 +54,9 @@ Then, for the product's code (the repo the conversation was about, or the curren
 
 If neither the conversation nor the current folder points to a product (no git repo, the agent's own repo, or nothing you can detect), ask which target to use, with the targets as options. If the user confirms a repo that has no target, set one up with them, pre-filling what you detected: `repo.path` set to this folder, `platforms`, and for mobile `mobile.<platform>.appId` and, if you can tell, a `buildCommand`.
 
-If there are no targets, or the named one is missing, set it up with the user: ask for the fields shown in `assets/target-example.json` (at minimum a name, the URL to test, the production URL to block, and whether there's sign-in), then write `~/.qa-agent/targets/<name>.json`.
+If there are no targets, or the named one is missing, set it up with the user: ask for the fields shown in `assets/target-example.json` (at minimum a name, the URL to test, the production URL to block, and whether there's sign-in; for an app with no website, server or sign-in, start from `assets/target-example-offline.json`), then write `~/.qa-agent/targets/<name>.json`.
 
-From the target file use `baseUrl`, `productionUrls` (never open these), `repo` (`url` means the code is in `~/.qa-agent/workspace/<name>`, so clone it there if it's missing; `path` means that folder), `docs`, `platforms`, `auth`, `riskyActions` and `notes`. Global settings (`viewports`, `riskyActions`) are in `assets/qa.config.json`; `~/.qa-agent/qa.config.json` overrides any key it sets. If the code is a git checkout, run `git pull --ff-only` in it first.
+From the target file use `baseUrl`, `productionUrls` (never open these), `repo` (`url` means the code is in `~/.qa-agent/workspace/<name>`, so clone it there if it's missing; `path` means that folder), `docs`, `platforms`, `auth`, `riskyActions`, `safeActions` and `notes`. Global settings (`viewports`, `riskyActions`) are in `assets/qa.config.json`; `~/.qa-agent/qa.config.json` overrides any key it sets. If the code is a git checkout, run `git pull --ff-only` in it first.
 
 If `extraHeaders` is set (e.g. a staging protection bypass), your browser can't send those headers. Ask the user to open the app once in that browser so the bypass cookie is set, or to sign in to the protection themselves.
 
@@ -62,7 +64,7 @@ If `extraHeaders` is set (e.g. a staging protection bypass), your browser can't 
 
 Read `references/workflow.md`. It is your workflow: Steps 1–10 and the Rules. Fill in its `{{placeholders}}` from the target and the global config (the comment at the top of the file says what each one is), and follow the steps in order.
 
-Step 1 there says runs are web only, and Step 4 says to mark mobile cases "not run"; that's the CLI's limit, not yours. For each platform chosen, write and run its cases (mobile cases in `mobile.md` section 5). If the user named platforms, use them. Otherwise suggest the ones you detected for the product (section 1) or the target's `platforms`, narrowed to the ones the feature ships on, and ask them to confirm or change the list. Test each one they confirm.
+Where the workflow or `test-runner.md` talks about web only, a browser, viewports or `browser_*` tools, that's the CLI speaking. On Android and iOS read it as the emulator or simulator, the device, and the commands in `mobile.md` section 4. Step 1 there says runs are web only, and Step 4 says to mark mobile cases "not run"; that's the CLI's limit, not yours. For each platform chosen, write and run its cases (mobile cases in `mobile.md` section 5). If the user named platforms, use them. Otherwise suggest the ones you detected for the product (section 1) or the target's `platforms`, narrowed to the ones the feature ships on, and ask them to confirm or change the list. Test each one they confirm.
 
 In the same question-tool call, ask what effort level to use for the testing: how deeply the model thinks on each step. Higher catches more subtle bugs and costs more. The tool allows 4 options, so offer these and say in the question that `max` (the most thorough and the most expensive) can be typed under "Other":
 - `high (Recommended)`: thorough
@@ -84,7 +86,7 @@ For each mobile platform in the run, read `references/mobile.md` and follow it. 
 
 1. **Readiness comes first.** Run `bash scripts/mobile-check.sh <android|ios> --target <product>` (with the script's full path). It checks this machine (SDKs, emulator/simulator, adb/AXe) and the app (ID, build file, simulator build, device). Show the user what's ready, what's missing, what to do about each, and who does it (you, with their yes, or them). Then work through the list until it prints READY. Nothing is installed without their yes. If the user only asks whether they're ready for mobile testing, do just this step.
 2. **App:** a staging/debug build from the target's `mobile.<platform>` (ask for it and save it to the target if missing), installed on the emulator/simulator.
-3. **Test** with the same workflow, using the mapping in `mobile.md`. Layout checks: `node scripts/mobile-layout-audit.mjs` with `--screenshot`, which also finds cut-off text.
+3. **Test** with the same workflow, using the mapping in `mobile.md`. Layout checks: `node scripts/mobile-layout-audit.mjs` with `--screenshot`, which also finds cut-off text. Tapping and reading by name: `node scripts/mobile-ui.mjs`.
 
 ## 3. Folders
 
@@ -116,7 +118,7 @@ The workflow names the agent's own tools. Use these instead:
 The npm CLI enforces these in code. Here they depend on you, so follow them without exception:
 
 - Never open a `productionUrls` URL unless the user explicitly allows it for this run.
-- Before any click whose label matches a risky word (global `riskyActions` plus the target's: delete, pay, send, notify, leave, publish, …), stop and ask the user.
+- Before any click whose label matches a risky word (global `riskyActions` without the target's `safeActions`, plus the target's own `riskyActions`: delete, pay, send, notify, leave, publish, …), stop and ask the user. Only the user adds to `safeActions`: if a harmless main button keeps matching ("Finish" in a workout app), suggest it.
 - Never type passwords, OTPs or payment details, and never sign in yourself.
 - Never install a build that talks to production, and never wipe a device (`emulator -wipe-data`, `xcrun simctl erase`) or install software without the user's yes.
 - Write only inside `~/.qa-agent/output/<product>/` (and `~/.qa-agent/targets/` when setting up a product with the user). Don't edit the agent's files or the product's code. Don't read `.env`, `.auth/` or key files.

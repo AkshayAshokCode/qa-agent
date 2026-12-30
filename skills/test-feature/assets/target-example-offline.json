@@ -1,0 +1,41 @@
+{
+  "description": "An app with no server, website or sign-in. Copy to ~/.qa-agent/targets/<name>.json.",
+  "repo": {
+    "path": "~/code/my-offline-app"
+  },
+  "docs": [
+    "README.md"
+  ],
+  "productionUrls": [],
+  "backend": "none",
+  "platforms": {
+    "android": "local build",
+    "ios": "local build"
+  },
+  "mobile": {
+    "android": {
+      "appId": "com.example.notes",
+      "app": "~/code/my-offline-app/app/build/outputs/apk/debug/app-debug.apk",
+      "buildCommand": "./gradlew assembleDebug",
+      "device": "Pixel_9_API_36"
+    },
+    "ios": {
+      "appId": "com.example.notes",
+      "app": "~/code/my-offline-app/build/Build/Products/Debug-iphonesimulator/Notes.app",
+      "buildCommand": "xcodebuild -scheme Notes -sdk iphonesimulator -derivedDataPath build",
+      "device": "iPhone 17 Pro"
+    }
+  },
+  "auth": {
+    "type": "none"
+  },
+  "riskyActions": [
+    "import",
+    "replace"
+  ],
+  "safeActions": [
+    "finish",
+    "complete"
+  ],
+  "notes": "All data is on the phone. Use test data before cases that import or clear it."
+}
