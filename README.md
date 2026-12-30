@@ -17,7 +17,7 @@ Restart Claude Code, open your project, and ask:
 
 It works out the product and platforms, asks you to confirm, and starts. For mobile, ask "am I ready for mobile testing?" first. Using another agent, or something went wrong? See [Install](#install).
 
-**Jump to:** [How it works](#how-it-works) · [What it catches](#what-it-catches) · [Example report](#what-you-get) · [Install](#install) · [Mobile](#platforms) · [Cost](#effort-and-cost) · [Product file](#product-fields) · [Safety](#safety-cli) · [FAQ](#faq)
+**Jump to:** [How it works](#how-it-works) · [What it catches](#what-it-catches) · [Real example](#example-reps) · [Example report](#what-you-get) · [Install](#install) · [Mobile](#platforms) · [Cost](#effort-and-cost) · [Product file](#product-fields) · [Safety](#safety-cli) · [FAQ](#faq)
 
 ## How it works
 
@@ -48,9 +48,27 @@ Give it a product and a feature and it:
 | **Layout, measured** | Overlaps, cut-off text, numbers split over two lines, small tap targets, content off the screen |
 | **Accessibility basics** | Controls with no label, or named only "‹" or "+" |
 
-**On a real app:** two runs on one app (Android, then iOS) covered 55 test cases and reported 30 bugs, including an import that wiped all data and a bar that covered a dialog's main button. It missed one bug that a manual pass found: a running timer that moved to another item when the selection changed. That's now a standard test case.
+### Example: Reps
 
-**Mobile layout checks you can act on.** They separate measured `issues` from things to `review`, group repeats into one issue, skip system keys and whatever is behind a dialog, and warn when a screenshot is blank instead of calling it clean. On that app's 56 saved iOS screens, version 0.3 cut the list from 1,053 issues to 8, plus 11 to review.
+Reps is a workout app for Android and iOS (Kotlin Multiplatform, one shared Compose UI) that logs sets, runs, boxing rounds and timed holds. Two qa-agent runs, 55 test cases in all, reported **30 bugs: 1 critical, 4 high, 15 medium and 10 low**. Some of them:
+
+| Severity | What it found | Why it mattered |
+|---|---|---|
+| Critical | A new routine couldn't be created: the draft was lost when you added an exercise | A main feature didn't work |
+| High | Importing an unrelated JSON file wiped all data and said "Imported." | One wrong file and the whole workout history is gone |
+| High | A run in progress was lost when Android closed the app or the theme changed | Lost workouts |
+| High | The "Rest over" alert came 45 seconds late on a 60-second rest | The timer couldn't be trusted |
+| High | The rest timer covered the number pad's Done button | Tapping Done could hit the timer's Skip button instead |
+| Medium | iOS: no banner or sound when a rest ended with the app open | The alert was easy to miss |
+| Medium | iOS: "102.5" was split over two lines | The weight was hard to read |
+
+Before that, Claude tested the same Android build without qa-agent. It found many of the same bugs, but not the import that wiped the data or the covered Done button. After these runs, everything on the list was fixed except the placeholder app icon.
+
+It isn't perfect: it missed a running hold timer that jumped to another set when you tapped that set. That kind of check is now a standard test case.
+
+### Mobile layout checks you can act on
+
+They separate measured `issues` from things to `review`, group repeats into one issue, skip system keys and whatever is behind a dialog, and warn when a screenshot is blank instead of calling it clean. On 56 saved iOS screens from Reps, version 0.3 cut the list from 1,053 issues to 8, plus 11 to review.
 
 ## Install
 
