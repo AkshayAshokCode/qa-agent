@@ -72,7 +72,7 @@ The target's `mobile.android` / `mobile.ios` (see `assets/target-example.json`) 
 
 If the section is missing, ask the user for these and save them to the target file.
 
-**The build must be a staging or debug build that talks to staging.** Requests from a native app can't be blocked by network rules, so this is the production safeguard. If the code is available, check which API host the build uses (search its config for the base URL). If it's production, or you're unsure, stop and ask the user.
+**The build must be a staging or debug build that talks to staging.** Requests from a native app can't be blocked by network rules, so this is the production safeguard. If the app has no server at all, set `"backend": "none"` in the product file (see `assets/target-example-offline.json`) and skip this. If the code is available, check which API host the build uses (search its config for the base URL). If it's production, or you're unsure, stop and ask the user.
 
 - **Android:** an `.apk`, e.g. `app/build/outputs/apk/<flavor>/debug/*.apk`.
 - **iOS:** a simulator `.app` built with `-sdk iphonesimulator`, e.g. `build/Build/Products/<Config>-iphonesimulator/<App>.app`. App Store and TestFlight builds can't run on the simulator.
@@ -96,12 +96,16 @@ adb shell monkey -p <appId> -c android.intent.category.LAUNCHER 1
 **iOS**
 ```bash
 xcrun simctl boot "<device>"; open -a Simulator; xcrun simctl bootstatus "<device>" -b
-UDID=$(xcrun simctl list devices booted | grep -oE '[0-9A-F-]{36}' | head -1)
-xcrun simctl install booted <App.app>
-xcrun simctl launch booted <appId>
+UDID=$(xcrun simctl list devices booted | grep -F "<device> (" | grep -oE '[0-9A-F-]{36}' | head -1)
+xcrun simctl install $UDID <App.app>
+xcrun simctl launch $UDID <appId>
 ```
 
-If more than one device is running, pass `-s <serial>` to adb, and use the UDID in place of `booted`.
+Always name the simulator by its UDID. `booted` can hit someone else's simulator when several are running. For Android, pass `-s <serial>` to adb when more than one device is listed.
+
+**If the emulator restarts or goes offline mid-run** (`adb devices` shows `offline` or nothing), wait for `sys.boot_completed` again, launch the app, and rerun the case from the start. Don't count it as a failure; note it under environment problems.
+
+**Save what you change.** Before changing the theme, text size or rotation, read the current value (`adb shell cmd uimode night`, `adb shell settings get system font_scale`, `xcrun simctl ui $UDID appearance`, `xcrun simctl ui $UDID content_size`) and put that value back afterwards. The device may not have been on the defaults.
 
 **Sign-in:** ask the user to sign in in the app with a test account, then continue. The sign-in stays on the device between tests. Don't clear app data (`adb shell pm clear`, uninstall) unless a case needs a fresh install, because that signs the user out.
 
@@ -109,30 +113,53 @@ If more than one device is running, pass `-s <serial>` to adb, and use the UDID 
 
 | Workflow says | Android | iOS |
 |---|---|---|
-| `browser_start_test` | `adb logcat -c`, `adb shell am force-stop <appId>`, then launch | `xcrun simctl terminate booted <appId>`, then launch |
+| `browser_start_test` | `adb logcat -c`, `adb shell am force-stop <appId>`, then launch | `xcrun simctl terminate $UDID <appId>`, then launch |
 | `browser_snapshot` (screen tree) | `adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml <run>/logs/<step>.xml` | `axe describe-ui --udid $UDID > <run>/logs/<step>.json` |
 | tap | `adb shell input tap X Y`. X and Y are **pixels**: the centre of the node's `bounds` in the XML. | `axe tap --label "<label>" --udid $UDID`, or `axe tap -x X -y Y --udid $UDID` (points, from `frame`) |
 | type | `adb shell input text "QA-TEST%sname"` (`%s` is a space; quote special characters) | `axe type 'QA-TEST name' --udid $UDID` |
 | scroll / swipe | `adb shell input swipe X1 Y1 X2 Y2 300` | `axe swipe --start-x X1 --start-y Y1 --end-x X2 --end-y Y2 --udid $UDID` |
 | back / home | `adb shell input keyevent BACK` / `HOME` | `axe button home --udid $UDID` (iOS has no back button; use the app's back control or swipe from the left edge) |
-| open a deep link | `adb shell am start -W -a android.intent.action.VIEW -d "<url>" <appId>` | `xcrun simctl openurl booted "<url>"` |
-| `browser_screenshot` | `adb exec-out screencap -p > <run>/screenshots/<name>.png` | `xcrun simctl io booted screenshot <run>/screenshots/<name>.png` |
+| open a deep link | `adb shell am start -W -a android.intent.action.VIEW -d "<url>" <appId>` | `xcrun simctl openurl $UDID "<url>"` |
+| `browser_screenshot` | `adb exec-out screencap -p > <run>/screenshots/<name>.png` | `xcrun simctl io $UDID screenshot <run>/screenshots/<name>.png` |
 | `browser_layout_check` | Take the screen tree and a screenshot of the same moment, then `node scripts/mobile-layout-audit.mjs android <step>.xml --density $DENSITY --screenshot <step>.png` | Same: `node scripts/mobile-layout-audit.mjs ios <step>.json --screenshot <step>.png` |
-| `browser_logs` | `adb logcat -d -t 500 '*:E'` (keep lines from the app's process) | `xcrun simctl spawn booted log show --last 2m --style compact --predicate 'process == "<AppName>"'` |
-| video | Start `adb shell screenrecord /sdcard/<id>.mp4 &`. Stop with `adb shell pkill -INT screenrecord`, then `adb pull /sdcard/<id>.mp4 <run>/videos/`. It's limited to 3 minutes. | Start `xcrun simctl io booted recordVideo --codec=h264 <run>/videos/<id>.mp4 &`. Stop with `kill -INT <pid>`. |
+| `browser_logs` | `adb logcat -d -t 500 '*:E'` (keep lines from the app's process) | `xcrun simctl spawn $UDID log show --last 2m --style compact --predicate 'process == "<AppName>"'` |
+| video | Start `adb shell screenrecord /sdcard/<id>.mp4 &`. Stop with `adb shell pkill -INT screenrecord`, then `adb pull /sdcard/<id>.mp4 <run>/videos/`. It's limited to 3 minutes. | Start `xcrun simctl io $UDID recordVideo --codec=h264 <run>/videos/<id>.mp4 &`. Stop with `kill -INT <pid>`. |
+
+**Shortcut:** `scripts/mobile-ui.mjs` does the common steps by name in one command, on both platforms: `list` (what's on screen, with tap points), `tap "Save"` (asks for `--index` if several match), `shot <file>` (fails on a blank image) and `kill <appId>`. Set `ADB=` / `AXE=` to the `ENV` paths if they aren't on the PATH, and `--device` when several are running. It taps whatever you name, so check the label against the risky words first.
+
+**Blank screenshots:** some emulators return an all-white image from `screencap`. Look at the first screenshot of a run. If it's blank, use `mobile-ui.mjs android shot`, which falls back to `adb emu screenrecord screenshot <folder>`. A blank image is never evidence, and no check that reads it counts.
+
+**iOS typing:** `axe type` acts like a hardware keyboard. It hides the on-screen keyboard, so it can't show whether the keyboard covers something: tap the field and take the screenshot before typing (if no keyboard appears, turn off I/O > Keyboard > Connect Hardware Keyboard in the Simulator). It can also turn straight quotes into curly ones, which breaks JSON and code: for those, put the text on the clipboard (`printf '%s' '<text>' | xcrun simctl pbcopy $UDID`) and paste it in the app.
+
+**iOS states:** AXe's tree leaves out whether something is selected or switched on. Check it in the screenshot, and don't report a missing accessibility state from the tree alone.
+
+**Web pages** (Safari, or a web view inside the app):
+- **iOS:** the tree leaves them out, so `mobile-ui.mjs list`/`tap` can't find their controls, and the layout audit warns instead of checking them. `axe describe-ui --agent --web --udid $UDID` lists their links, buttons and fields as `w` refs, with switches' on/off state; tap one with `axe tap --agent --snapshot-id <snapshotID> --ref w3 --udid $UDID` (take a new snapshot after each step). Run `layout-audit.js` on the same page in a browser for the measured checks, and look at the simulator screenshot yourself.
+- **Android:** Chrome lists the page like native content, but right after a launch the page can be missing for a few seconds. Fields named only by a placeholder show as `(no name)`: tap them by position. A placeholder isn't in the tree, so check in the page before reporting `unlabeled-control`.
+- The browser's own buttons and address bar are in the tree too. Leave them out of the report.
+- Test links and checkboxes with a single tap: on iOS a hover style can swallow the first one.
 
 **Finding elements:** use the screen tree, matching on text, `content-desc`/`AXLabel` or `resource-id`/`AXUniqueId`. Don't guess positions from screenshots. After each meaningful action, take a screenshot and look at it.
 
-**Layout checks:** the audit prints `{ unit, screen, issues }` in dp (Android) or pt (iOS). It checks:
+**Layout checks:** the audit prints `{ unit, screen, issues, review, notes, warnings }` in dp (Android) or pt (iOS). It checks:
 - off-screen content
 - content too close to the screen edge
 - tap targets under 48dp (Android) or 44pt (iOS)
-- unlabeled controls
-- overlap
+- controls with no label, or only a symbol such as "‹" or "+"
+- overlap (one issue per place, however many elements are involved)
 - uneven spacing and misalignment between siblings
 - cut-off text (with `--screenshot`): `text-truncated` when the screen shows "…" and `text-cut-off` when lines are missing
+- a number or word broken over two lines (with `--screenshot`): `word-split`
 
-The issues are measured facts. Each one is a bug unless the screenshot shows it's intended.
+How to read the result:
+- **`issues`** are measured facts. Each one is a bug unless the screenshot shows it's intended.
+- **`review`** needs a look at the screenshot:
+  - `floats-over-content`: something fixed over a list. It's a bug if the user can't scroll the content clear of it.
+  - `cut-by-bottom-edge`: a wide button cut by the bottom of the screen. It's a bug if it's the screen's main action.
+- **`warnings`** mean the check itself failed, for example on a blank screenshot or a web page the tree leaves out. Fix that and run it again; never report it as a clean result.
+- **`notes`** say what was skipped: what's behind an open dialog, and the iOS keyboard.
+
+It can't see everything. Look for these yourself on every screen: status bar icons that don't stand out from the background, wrong or missing selected states, and a main button that needs scrolling to reach (Android often doesn't report the hidden part).
 
 **Cut-off text:** the screen tree holds an element's full text even when the screen shows "…" or loses its last lines, so the audit reads the screenshot's text with Apple's text recognition and compares the two. Always pass `--screenshot`, taken right after the tree so both show the same moment. Its `notes` say how many text elements were compared. The first run compiles a small helper (about 40 seconds); after that each check takes well under a second. It needs macOS with Xcode or the Command Line Tools; without them the notes say it was skipped, and you check cut-off text in the visual review instead. A cut-off is a bug unless the doc says that text is truncated there and the full text can be reached (a detail screen, an expand control).
 
@@ -143,12 +170,20 @@ The issues are measured facts. Each one is a bug unless the screenshot shows it'
 Add the ones that fit the feature, and put the device back the way it was afterwards:
 
 - **Keyboard:** does it cover the input or the submit button? Can you get past it?
-- **Android back button:** in the middle of a flow, and on a dialog.
-- **Dark mode:** `adb shell cmd uimode night yes` / `xcrun simctl ui booted appearance dark`. Reset with `no` / `light`.
-- **Large text:** `adb shell settings put system font_scale 1.3` / `xcrun simctl ui booted content_size extra-extra-extra-large`. Reset with `1.0` / `large`.
+- **Android back button, iOS swipe from the left edge:** in the middle of a flow, and with a dialog, sheet or number pad open. It should close only the top layer and never throw work away silently.
+- **Main action in reach:** on each screen, can you see the main button without scrolling, on the smallest device you have?
+- **Dark mode:** `adb shell cmd uimode night yes` / `xcrun simctl ui $UDID appearance dark`. Also check that the status bar icons can be read. Afterwards put back the value you saved.
+- **Large text:** `adb shell settings put system font_scale 1.3` / `xcrun simctl ui $UDID content_size extra-extra-extra-large`. Afterwards put back the value you saved.
 - **Rotation (Android):** `adb shell settings put system accelerometer_rotation 0 && adb shell settings put system user_rotation 1`. Reset with `user_rotation 0`.
-- **Permissions:** deny, then grant. Reset with `adb shell pm revoke <appId> <permission>` / `xcrun simctl privacy booted reset all <appId>`.
+- **Permissions:** deny, then grant. Reset with `adb shell pm revoke <appId> <permission>` / `xcrun simctl privacy $UDID reset all <appId>`. On iOS that doesn't reset notifications: only reinstalling the app does (`simctl uninstall`, then `install`), which also deletes its data, so do that case first or ask.
 - **Backgrounding:** press HOME, relaunch, and check the state is kept.
+- **The system ends the app** while something is in progress (a timer, a form, a recording): `node scripts/mobile-ui.mjs <platform> kill <appId>`, launch it again, and check that nothing is lost. HOME alone doesn't test this. Don't use `force-stop` on Android for it, because that also cancels alarms and notifications.
+- **A setting changes mid-task:** switch the theme, the text size or the rotation while something is in progress, not only on a still screen. Android rebuilds the screen, which can lose its state.
+- **Change the selection while something is running:** with a timer, recording or upload going, tap another item, open a detail screen and come back. The running thing must stay with the item it started on, and its Stop control must still be in reach.
+- **Notifications and alarms, if the feature has them:** test each with the app open, in the background, and ended, and the very first one (the permission prompt can swallow it). Check when it's due, not only that it's set:
+  - Android: `adb shell dumpsys alarm | grep -A4 <appId>` (a `window` above 0 means the system may deliver it late) and `adb shell dumpsys notification --noredact | grep <appId>`.
+  - iOS: `xcrun simctl spawn $UDID log show --last 5m --style compact --predicate 'process == "SpringBoard" AND eventMessage CONTAINS "<appId>"'`, and a screenshot at the due time.
+- **Empty and wrong input that could destroy data:** import an empty or unrelated file, finish with nothing entered, and enter impossible values.
 - **Deep links** into the feature.
 - **Offline (Android):** `adb shell svc wifi disable && adb shell svc data disable`. Turn both back on afterwards.
 

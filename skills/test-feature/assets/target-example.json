@@ -47,5 +47,6 @@
     "x-vercel-set-bypass-cookie": "samesitenone"
   },
   "riskyActions": [],
+  "safeActions": [],
   "notes": "Anything the tester should know: who the users are, test accounts available, areas to avoid."
 }

@@ -1,6 +1,27 @@
 # QA agent
 
-An AI tester for web, Android and iOS apps, for Claude Code and other AI coding agents that support [Agent Skills](https://agentskills.io) (Codex, Cursor, Gemini CLI, GitHub Copilot, …). Give it a product and a feature and it:
+An AI tester for web, Android and iOS apps, for Claude Code and other AI coding agents that support [Agent Skills](https://agentskills.io) (Codex, Cursor, Gemini CLI, GitHub Copilot, …). It reads your spec and code, writes the test cases, runs them on the real app, and reports bugs with steps and screenshots.
+
+## Quick start
+
+In your terminal, with [Claude Code](https://code.claude.com/docs) installed:
+
+```bash
+claude plugin marketplace add AkshayAshokCode/qa-agent
+claude plugin install qa-agent@qa-agent
+```
+
+Restart Claude Code, open your project, and ask:
+
+> test checkout on this app
+
+It works out the product and platforms, asks you to confirm, and starts. For mobile, ask "am I ready for mobile testing?" first. Using another agent, or something went wrong? See [Install](#install).
+
+**Jump to:** [How it works](#how-it-works) · [What it catches](#what-it-catches) · [Real example](#example-reps) · [Example report](#what-you-get) · [Install](#install) · [Mobile](#platforms) · [Cost](#effort-and-cost) · [Product file](#product-fields) · [Safety](#safety-cli) · [FAQ](#faq)
+
+## How it works
+
+Give it a product and a feature and it:
 
 1. **Asks what to test on and how hard to think:** the platforms (web, Android, iOS; it suggests the ones the feature ships on; the CLI runs web) and the effort level ([below](#effort-and-cost)).
 2. **Learns the feature** from the product's spec, its source code (if you give it access) and by walking through the product, then writes `features/<feature>.md`. If it can't find a spec, it asks you for one (paste it, or save it in `product-docs/`) or offers to write one for you to approve, because every expected result comes from it.
@@ -15,6 +36,39 @@ An AI tester for web, Android and iOS apps, for Claude Code and other AI coding 
 
 > [!NOTE]
 > The agent is an assistant, not a gate. Review its bugs and test cases before acting on them, and point it at staging, not production.
+
+## What it catches
+
+| | Examples |
+|---|---|
+| **Broken behavior** | A promo code applied twice on a double tap, a form that loses its draft, a wrong total |
+| **Lost work** | A timer or unsaved edit that's gone after the system closes the app, a theme change or the back button |
+| **Destroyed data** | An unrelated file accepted by an import that replaces everything |
+| **Late or missing alerts** (mobile) | A notification that arrives minutes late, or never shows while the app is open |
+| **Layout, measured** | Overlaps, cut-off text, numbers split over two lines, small tap targets, content off the screen |
+| **Accessibility basics** | Controls with no label, or named only "‹" or "+" |
+
+### Example: Reps
+
+Reps is a workout app for Android and iOS (Kotlin Multiplatform, one shared Compose UI) that logs sets, runs, boxing rounds and timed holds. Two qa-agent runs, 55 test cases in all, reported **30 bugs: 1 critical, 4 high, 15 medium and 10 low**. Some of them:
+
+| Severity | What it found | Why it mattered |
+|---|---|---|
+| Critical | A new routine couldn't be created: the draft was lost when you added an exercise | A main feature didn't work |
+| High | Importing an unrelated JSON file wiped all data and said "Imported." | One wrong file and the whole workout history is gone |
+| High | A run in progress was lost when Android closed the app or the theme changed | Lost workouts |
+| High | The "Rest over" alert came 45 seconds late on a 60-second rest | The timer couldn't be trusted |
+| High | The rest timer covered the number pad's Done button | Tapping Done could hit the timer's Skip button instead |
+| Medium | iOS: no banner or sound when a rest ended with the app open | The alert was easy to miss |
+| Medium | iOS: "102.5" was split over two lines | The weight was hard to read |
+
+Before that, Claude tested the same Android build without qa-agent. It found many of the same bugs, but not the import that wiped the data or the covered Done button. After these runs, everything on the list was fixed except the placeholder app icon.
+
+It isn't perfect: it missed a running hold timer that jumped to another set when you tapped that set. That kind of check is now a standard test case.
+
+### Mobile layout checks you can act on
+
+They separate measured `issues` from things to `review`, group repeats into one issue, skip system keys and whatever is behind a dialog, and warn when a screenshot is blank instead of calling it clean. On 56 saved iOS screens from Reps, version 0.3 cut the list from 1,053 issues to 8, plus 11 to review.
 
 ## Install
 
@@ -43,7 +97,12 @@ claude --version
 (For bash, use `~/.bashrc` instead of `~/.zshrc`.)
 </details>
 
-**Update:** `claude plugin marketplace update qa-agent` (or `/plugin marketplace update qa-agent`).
+**Update:** refresh the list, update the plugin, then restart Claude Code:
+
+```bash
+claude plugin marketplace update qa-agent
+claude plugin update qa-agent@qa-agent
+```
 
 ### Codex, Cursor, Gemini CLI, GitHub Copilot and other agents
 
@@ -133,7 +192,7 @@ Before a mobile run, the agent gets you to "ready" step by step:
 
 Nothing is installed without your yes. You can also just ask "am I ready for mobile testing?"
 
-To run the same check yourself:
+To run the same check yourself, from a clone of this repo:
 
 ```bash
 npm run doctor -- android --target <product>     # or ios / all; leave out --target to check only the machine
@@ -146,9 +205,28 @@ npm run doctor -- android --target <product>     # or ios / all; leave out --tar
 | Layout checks | Node.js 18+ | Node.js 18+ |
 | The app | A staging/debug `.apk` (or a command to build one) | A simulator `.app` built with `-sdk iphonesimulator`. App Store/TestFlight builds don't run on the simulator. |
 
-Add the app to the product file under `mobile` (see [the example](skills/test-feature/assets/target-example.json)): `appId`, and either `app` (the build file) or `buildCommand`. The build must point at staging: requests from a native app can't be blocked by network rules, so this is the production safeguard.
+Add the app to the product file under `mobile` (see [the example](skills/test-feature/assets/target-example.json), or [this one](skills/test-feature/assets/target-example-offline.json) for an app with no server or sign-in): `appId`, and either `app` (the build file) or `buildCommand`. The build must point at staging: requests from a native app can't be blocked by network rules, so this is the production safeguard.
 
-On mobile the agent uses the same workflow, with measured layout checks run on the screen's element tree (tap targets 48dp on Android and 44pt on iOS, overlap, off-screen, edge crowding, unlabeled controls, spacing, alignment), plus cut-off text: it reads the text actually shown on the screenshot (Apple's text recognition, macOS) and compares it with the full text in the tree. It also adds device cases such as the keyboard, back button, dark mode, large text, rotation, permissions and deep links. Details: [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md).
+### Mobile tools on their own
+
+The mobile scripts are plain Node with no dependencies, so you can also use them without an agent. From a clone, with an emulator or simulator running:
+
+```bash
+cd skills/test-feature/scripts
+node mobile-ui.mjs android list                  # what's on screen, with tap points
+node mobile-ui.mjs android tap "Save"            # tap by name
+node mobile-ui.mjs ios shot screen.png           # screenshot; fails if it's blank
+node mobile-ui.mjs android kill com.example.app  # end the app like the system does, to test lost state
+
+adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml
+node mobile-layout-audit.mjs android ui.xml --density 420   # your device's value: adb shell wm density
+```
+
+Add `--screenshot screen.png` to the audit to check for cut-off text too (macOS).
+
+### What the mobile checks cover
+
+On mobile the agent uses the same workflow, with measured layout checks run on the screen's element tree (tap targets 48dp on Android and 44pt on iOS, overlap, off-screen, edge crowding, unlabeled and symbol-only controls, spacing, alignment), plus cut-off text and numbers broken over two lines: it reads the text actually shown on the screenshot (Apple's text recognition, macOS) and compares it with the full text in the tree. It also adds device cases such as the keyboard, back button, dark mode, large text, rotation, permissions, deep links, the system ending the app mid-task, and when notifications really arrive. Details: [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md).
 
 ## Effort and cost
 
@@ -197,7 +275,7 @@ npm run targets                                             # list your products
 npm run doctor                                              # check mobile testing prerequisites
 ```
 
-To use a clone as a Claude Code skill without the plugin system, run `npm run install-skill`; then `/qa-agent <product> <feature>` works in any session. This copies the skill folder, so rerun it after you pull changes. The plugin updates itself instead.
+To use a clone as a Claude Code skill without the plugin system, run `npm run install-skill`; then `/qa-agent <product> <feature>` works in any session. This copies the skill folder, so rerun it after you pull changes. For the plugin, see [Update](#claude-code-recommended).
 
 ## Your data (`~/.qa-agent`)
 
@@ -223,6 +301,8 @@ Nothing about your products lives in this repo. Everything is in `~/.qa-agent` (
 | `auth` | `none`, or `saved-session` with `loginPath` and how users sign in |
 | `extraHeaders` | Sent only to the app's own origin, e.g. a staging protection bypass. `"env:NAME"` reads from `.env`. |
 | `riskyActions` | Extra words that make a click need your yes, on top of the global list |
+| `safeActions` | Words from the global risky list that are harmless in this product (e.g. "finish" in a workout app), so they don't stop to ask |
+| `backend` | `"none"` for an app with no server: skips the staging question |
 | `notes` | Anything the tester should know: test accounts, areas to avoid |
 
 ## Safety (CLI)
@@ -243,18 +323,33 @@ As a skill, the same rules are written into it, but the agent follows them rathe
 | [SKILL.md](skills/test-feature/SKILL.md) | Maps the workflow onto the agent's own tools |
 | [references/workflow.md](skills/test-feature/references/workflow.md), [references/test-runner.md](skills/test-feature/references/test-runner.md) | The workflow and the per-test-case runner, used by both the skill and the CLI |
 | [references/mobile.md](skills/test-feature/references/mobile.md) | Mobile setup and the adb / AXe tool mapping |
-| [scripts/](skills/test-feature/scripts/) | `layout-audit.js` (measured layout checks, run inside the page), `mobile-check.sh` (prerequisites), `mobile-layout-audit.mjs` (mobile layout checks) and `screen-text.swift` (reads the text shown on a screenshot) |
+| [scripts/](skills/test-feature/scripts/) | `layout-audit.js` (measured layout checks, run inside the page), `mobile-check.sh` (prerequisites), `mobile-layout-audit.mjs` (mobile layout checks), `mobile-ui.mjs` (reads and taps a mobile screen by name), their helpers `mobile-tree.mjs` and `png.mjs`, and `screen-text.swift` (reads the text shown on a screenshot) |
+| [tests/](tests/) | Made-up screens with planted bugs that measure the mobile layout checks (`npm test`) |
 | [assets/](skills/test-feature/assets/) | `qa.config.json` (default settings) and `target-example.json` (an example product file) |
 | [src/](src/) | The CLI: [agent.ts](src/agent.ts) (Claude Agent SDK), [tools.ts](src/tools.ts), [browser.ts](src/browser.ts), and [prompt.ts](src/prompt.ts), which fills in the workflow's placeholders |
 | [.claude-plugin/](.claude-plugin/) | Plugin and marketplace manifests |
 
 ## Not in v1 yet
 
-Mobile in the CLI (mobile runs work in the skill), automated replay of mobile runs, Figma comparison, bug tracker integration (Jira/Linear/GitHub), Slack summaries, CI/nightly runs, change-based test selection, test inboxes for email/OTP, and a seeded-bug eval that measures the agent itself.
+Mobile in the CLI (mobile runs work in the skill), automated replay of mobile runs, Figma comparison, bug tracker integration (Jira/Linear/GitHub), Slack summaries, CI/nightly runs, change-based test selection, test inboxes for email/OTP, and a seeded-bug eval that measures the whole agent (the mobile layout checks have one: `npm test`).
+
+## FAQ
+
+**Does it change my code?** No. It reads the code and writes only to its own data folder.
+
+**Can it run without asking me anything?** Mostly. Tell it to use its own judgment and it skips the approvals and lists its assumptions in the report. Risky clicks, production, sign-in and installs still need your yes.
+
+**It keeps stopping at a harmless button.** Words like "finish" and "complete" are on the risky list. Add the word to `safeActions` in the product file.
+
+**My app has no server, website or sign-in.** Start from [this example](skills/test-feature/assets/target-example-offline.json).
+
+**Can I use a real phone?** Not yet: mobile runs use the Android emulator and the iOS simulator.
+
+**The Android screenshots are all white.** Some emulators do that. The agent's screenshot command detects it and uses the emulator's own capture instead; restarting the emulator can also fix it.
 
 ## Contributing
 
-Issues and pull requests are welcome. Run `npm run typecheck` and `claude plugin validate .` before opening a PR. For changes to the workflow, include a test run on a public app (e.g. `https://demo.playwright.dev/todomvc`).
+Issues and pull requests are welcome. Run `npm test`, `npm run typecheck` and `claude plugin validate .` before opening a PR. For changes to the workflow, include a test run on a public app (e.g. `https://demo.playwright.dev/todomvc`).
 
 ## License
 
