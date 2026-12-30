@@ -75,3 +75,22 @@ export const flatten = (roots) => {
 
 // Android's visible text is `text`; iOS's name for an element is its label.
 export const ownText = (platform, el) => (platform === "android" ? el.text || el.label : el.label || el.text).trim();
+
+// Lines of text read on the screenshot that the tree doesn't know: no named element
+// holds them or has the same text. Web pages are the usual reason: iOS leaves them
+// out of the tree. `ocr` is screen-text.swift's output. The status bar doesn't count.
+export function linesNotInTree(platform, roots, ocr) {
+  const letters = (t) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+  const w = Math.max(...roots.map((r) => r.rect.x + r.rect.w)), h = Math.max(...roots.map((r) => r.rect.y + r.rect.h));
+  const px = ocr.width / w; // screenshot pixels per unit of the tree
+  // Not the app element itself: it has a name and covers the whole screen.
+  const named = flatten(roots).filter((el) => ownText(platform, el) && el.rect.w * el.rect.h < 0.5 * w * h);
+  const known = named.map((el) => letters(ownText(platform, el))).join(" ");
+  const lines = ocr.lines.filter((l) => letters(l.text).length >= 4 && l.y / px > 0.06 * h);
+  const missing = lines.filter((l) => {
+    const x = (l.x + l.w / 2) / px, y = (l.y + l.h / 2) / px;
+    return !known.includes(letters(l.text)) &&
+      !named.some(({ rect: r }) => x >= r.x - 2 && x <= r.x + r.w + 2 && y >= r.y - 2 && y <= r.y + r.h + 2);
+  });
+  return { missing: missing.length, total: lines.length };
+}

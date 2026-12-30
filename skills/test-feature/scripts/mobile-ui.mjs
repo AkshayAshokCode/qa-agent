@@ -46,16 +46,19 @@ function read() {
   const name = (el) => ownText(platform, el);
   const inside = (a, b) => a.rect.x >= b.rect.x - 1 && a.rect.y >= b.rect.y - 1 && a.rect.x + a.rect.w <= b.rect.x + b.rect.w + 1 && a.rect.y + a.rect.h <= b.rect.y + b.rect.h + 1;
   // A button and its own text often carry the same name: keep the button.
-  return all.filter((el) => name(el) && !(!el.clickable && all.some((b) => b !== el && b.clickable && name(b) === name(el) && inside(el, b))))
+  // A control with no name at all (a field with only a placeholder) is still worth
+  // listing, so it can be tapped by its position.
+  const nameless = (el) => el.clickable && !flatten([el]).some(name);
+  return all.filter((el) => nameless(el) || name(el) && !(!el.clickable && all.some((b) => b !== el && b.clickable && name(b) === name(el) && inside(el, b))))
     .map((el) => ({ name: name(el), type: el.type, enabled: el.enabled, x: Math.round(el.rect.x + el.rect.w / 2), y: Math.round(el.rect.y + el.rect.h / 2) }));
 }
-const line = (e, i) => `${i ? `${i}. ` : ""}${e.x},${e.y}  ${e.type || "element"}  ${JSON.stringify(e.name)}${e.enabled ? "" : "  (disabled)"}`;
+const line = (e, i) => `${i ? `${i}. ` : ""}${e.x},${e.y}  ${e.type || "element"}  ${e.name ? JSON.stringify(e.name) : "(no name)"}${e.enabled ? "" : "  (disabled)"}`;
 
 if (command === "list") {
   for (const e of read()) console.log(line(e));
 } else if (command === "tap") {
   const found = read().filter((e) => e.name === value);
-  if (!found.length) fail(`Nothing on screen is named exactly ${JSON.stringify(value)}. Run "list" to see the names.`);
+  if (!found.length) fail(`Nothing on screen is named exactly ${JSON.stringify(value)}. Run "list" to see the names.${platform === "ios" ? ' Web pages (Safari, web views) aren\'t in the tree: see "Web pages" in mobile.md.' : ""}`);
   if (found.length > 1 && !index) fail(`${found.length} elements are named ${JSON.stringify(value)}; add --index:\n${found.map((e, i) => `  ${line(e, i + 1)}`).join("\n")}`);
   const e = found[(index ?? 1) - 1] ?? fail(`--index ${index}: only ${found.length} found.`);
   if (platform === "ios") run(process.env.AXE ?? "axe", ["tap", "-x", String(e.x), "-y", String(e.y), "--udid", udid]);

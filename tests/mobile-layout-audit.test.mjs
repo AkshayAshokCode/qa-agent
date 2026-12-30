@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { deflateSync } from "node:zlib";
+import { linesNotInTree, parseIos } from "../skills/test-feature/scripts/mobile-tree.mjs";
 
 const script = path.resolve(import.meta.dirname, "../skills/test-feature/scripts/mobile-layout-audit.mjs");
 const dir = mkdtempSync(path.join(os.tmpdir(), "qa-audit-"));
@@ -108,4 +109,17 @@ test("a blank screenshot is a warning, not a clean result", async () => {
   assert.equal(looksBlank(png("real.png", (x, y) => (y > 100 && y < 160 && x > 40 && x % 7 < 3 ? 255 : 10))), false);
   const r = audit("android", android(button("Continue", [20, 100, 200, 48])), "--screenshot", blank);
   assert.equal(r.warnings.length, 1);
+});
+
+// Text recognition needs macOS, so this checks the comparison itself with made-up lines.
+const lines = (...texts) => ({ width: 800, lines: texts.map((text, i) => ({ text, x: 100, y: 200 + i * 60, w: 300, h: 30 })) });
+
+test("Web page missing from the iOS tree: its lines are reported as unknown", () => {
+  const safari = parseIos(JSON.parse(ios(el("Button", "Back", [20, 740, 48, 48]), el("TextField", "Address", [120, 750, 160, 30]))));
+  assert.deepEqual(linesNotInTree("ios", safari, lines("Buy milk", "Walk the dog", "Pay rent", "Call mum", "Active", "Completed")), { missing: 6, total: 6 });
+});
+
+test("A native screen: lines the tree has are known, even split over two lines", () => {
+  const app = parseIos(JSON.parse(ios(el("StaticText", "Buy milk and bread", [40, 95, 200, 50]), el("Button", "Save", [40, 160, 200, 40]))));
+  assert.deepEqual(linesNotInTree("ios", app, lines("Buy milk", "and bread", "Save")), { missing: 0, total: 3 });
 });

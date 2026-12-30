@@ -11,7 +11,7 @@
 // Prints { platform, unit, screen, issues, review, notes, warnings } as JSON. Units are dp (Android) or pt (iOS).
 //   issues    measured facts: each one is a bug unless the screenshot shows it's intended
 //   review    may be fine (a bar floating over a list, a control cut by the edge of a list): look at the screenshot
-//   warnings  the check itself didn't work (a blank screenshot): fix that and run it again, this isn't a clean result
+//   warnings  the check itself didn't work (a blank screenshot, a web page missing from the tree): fix that and run it again, this isn't a clean result
 // The trees hold each element's full text even when the screen shows "…" or loses
 // lines, so cut-off text is found by reading the screenshot (Apple Vision, via
 // screen-text.swift) and comparing it with the tree.
@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { flatten, ownText as textOf, parseAndroid, parseIos } from "./mobile-tree.mjs";
+import { flatten, linesNotInTree, ownText as textOf, parseAndroid, parseIos } from "./mobile-tree.mjs";
 import { looksBlank } from "./png.mjs";
 
 const [platform, file, ...rest] = process.argv.slice(2);
@@ -281,6 +281,12 @@ if (shot && looksBlank(shot) && content.some(ownText)) {
   warnings.push(BLANK);
 } else if (shot) {
   const ocr = readScreenText(shot);
+  // An open dialog can hide up to three quarters of the lines on a normal screen
+  // (0.73 at most on 377 saved ones); with a web page missing it was over 0.9.
+  const gap = ocr && linesNotInTree(platform, roots, ocr);
+  if (gap && gap.missing >= 5 && gap.missing >= 0.8 * gap.total) {
+    warnings.push(`${gap.missing} of the ${gap.total} lines of text on the screenshot aren't in the screen tree, so most of this screen was NOT checked. ${platform === "ios" ? "iOS leaves web pages (Safari, web views) out of the tree: see \"Web pages\" in mobile.md. If this isn't one, take" : "Take"} the tree and the screenshot again at the same moment, then rerun.`);
+  }
   if (ocr && !ocr.lines.length && content.filter((el) => ownText(el).length > 3).length >= 3) {
     warnings.push("No text could be read on the screenshot although the screen tree has text, so cut-off text was NOT checked. Look at the screenshot, then rerun.");
   } else if (ocr) {

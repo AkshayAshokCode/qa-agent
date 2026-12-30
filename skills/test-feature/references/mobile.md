@@ -133,6 +133,12 @@ Always name the simulator by its UDID. `booted` can hit someone else's simulator
 
 **iOS states:** AXe's tree leaves out whether something is selected or switched on. Check it in the screenshot, and don't report a missing accessibility state from the tree alone.
 
+**Web pages** (Safari, or a web view inside the app):
+- **iOS:** the tree leaves them out, so `mobile-ui.mjs list`/`tap` can't find their controls, and the layout audit warns instead of checking them. `axe describe-ui --agent --web --udid $UDID` lists their links, buttons and fields as `w` refs, with switches' on/off state; tap one with `axe tap --agent --snapshot-id <snapshotID> --ref w3 --udid $UDID` (take a new snapshot after each step). Run `layout-audit.js` on the same page in a browser for the measured checks, and look at the simulator screenshot yourself.
+- **Android:** Chrome lists the page like native content, but right after a launch the page can be missing for a few seconds. Fields named only by a placeholder show as `(no name)`: tap them by position. A placeholder isn't in the tree, so check in the page before reporting `unlabeled-control`.
+- The browser's own buttons and address bar are in the tree too. Leave them out of the report.
+- Test links and checkboxes with a single tap: on iOS a hover style can swallow the first one.
+
 **Finding elements:** use the screen tree, matching on text, `content-desc`/`AXLabel` or `resource-id`/`AXUniqueId`. Don't guess positions from screenshots. After each meaningful action, take a screenshot and look at it.
 
 **Layout checks:** the audit prints `{ unit, screen, issues, review, notes, warnings }` in dp (Android) or pt (iOS). It checks:
@@ -150,7 +156,7 @@ How to read the result:
 - **`review`** needs a look at the screenshot:
   - `floats-over-content`: something fixed over a list. It's a bug if the user can't scroll the content clear of it.
   - `cut-by-bottom-edge`: a wide button cut by the bottom of the screen. It's a bug if it's the screen's main action.
-- **`warnings`** mean the check itself failed, for example on a blank screenshot. Fix that and run it again; never report it as a clean result.
+- **`warnings`** mean the check itself failed, for example on a blank screenshot or a web page the tree leaves out. Fix that and run it again; never report it as a clean result.
 - **`notes`** say what was skipped: what's behind an open dialog, and the iOS keyboard.
 
 It can't see everything. Look for these yourself on every screen: status bar icons that don't stand out from the background, wrong or missing selected states, and a main button that needs scrolling to reach (Android often doesn't report the hidden part).
