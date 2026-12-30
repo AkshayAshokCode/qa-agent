@@ -1,6 +1,27 @@
 # QA agent
 
-An AI tester for web, Android and iOS apps, for Claude Code and other AI coding agents that support [Agent Skills](https://agentskills.io) (Codex, Cursor, Gemini CLI, GitHub Copilot, …). Give it a product and a feature and it:
+An AI tester for web, Android and iOS apps, for Claude Code and other AI coding agents that support [Agent Skills](https://agentskills.io) (Codex, Cursor, Gemini CLI, GitHub Copilot, …). It reads your spec and code, writes the test cases, runs them on the real app, and reports bugs with steps and screenshots.
+
+## Quick start
+
+In your terminal, with [Claude Code](https://code.claude.com/docs) installed:
+
+```bash
+claude plugin marketplace add AkshayAshokCode/qa-agent
+claude plugin install qa-agent@qa-agent
+```
+
+Restart Claude Code, open your project, and ask:
+
+> test checkout on this app
+
+It works out the product and platforms, asks you to confirm, and starts. For mobile, ask "am I ready for mobile testing?" first. Using another agent, or something went wrong? See [Install](#install).
+
+**Jump to:** [How it works](#how-it-works) · [What it catches](#what-it-catches) · [Example report](#what-you-get) · [Install](#install) · [Mobile](#platforms) · [Cost](#effort-and-cost) · [Product file](#product-fields) · [Safety](#safety-cli) · [FAQ](#faq)
+
+## How it works
+
+Give it a product and a feature and it:
 
 1. **Asks what to test on and how hard to think:** the platforms (web, Android, iOS; it suggests the ones the feature ships on; the CLI runs web) and the effort level ([below](#effort-and-cost)).
 2. **Learns the feature** from the product's spec, its source code (if you give it access) and by walking through the product, then writes `features/<feature>.md`. If it can't find a spec, it asks you for one (paste it, or save it in `product-docs/`) or offers to write one for you to approve, because every expected result comes from it.
@@ -15,6 +36,21 @@ An AI tester for web, Android and iOS apps, for Claude Code and other AI coding 
 
 > [!NOTE]
 > The agent is an assistant, not a gate. Review its bugs and test cases before acting on them, and point it at staging, not production.
+
+## What it catches
+
+| | Examples |
+|---|---|
+| **Broken behavior** | A promo code applied twice on a double tap, a form that loses its draft, a wrong total |
+| **Lost work** | A timer or unsaved edit that's gone after the system closes the app, a theme change or the back button |
+| **Destroyed data** | An unrelated file accepted by an import that replaces everything |
+| **Late or missing alerts** (mobile) | A notification that arrives minutes late, or never shows while the app is open |
+| **Layout, measured** | Overlaps, cut-off text, numbers split over two lines, small tap targets, content off the screen |
+| **Accessibility basics** | Controls with no label, or named only "‹" or "+" |
+
+**On a real app:** two runs on one app (Android, then iOS) covered 55 test cases and reported 30 bugs, including an import that wiped all data and a bar that covered a dialog's main button. It missed one bug that a manual pass found: a running timer that moved to another item when the selection changed. That's now a standard test case.
+
+**Mobile layout checks you can act on.** They separate measured `issues` from things to `review`, group repeats into one issue, skip system keys and whatever is behind a dialog, and warn when a screenshot is blank instead of calling it clean. On that app's 56 saved iOS screens, version 0.3 cut the list from 1,053 issues to 8, plus 11 to review.
 
 ## Install
 
@@ -138,7 +174,7 @@ Before a mobile run, the agent gets you to "ready" step by step:
 
 Nothing is installed without your yes. You can also just ask "am I ready for mobile testing?"
 
-To run the same check yourself:
+To run the same check yourself, from a clone of this repo:
 
 ```bash
 npm run doctor -- android --target <product>     # or ios / all; leave out --target to check only the machine
@@ -152,6 +188,25 @@ npm run doctor -- android --target <product>     # or ios / all; leave out --tar
 | The app | A staging/debug `.apk` (or a command to build one) | A simulator `.app` built with `-sdk iphonesimulator`. App Store/TestFlight builds don't run on the simulator. |
 
 Add the app to the product file under `mobile` (see [the example](skills/test-feature/assets/target-example.json), or [this one](skills/test-feature/assets/target-example-offline.json) for an app with no server or sign-in): `appId`, and either `app` (the build file) or `buildCommand`. The build must point at staging: requests from a native app can't be blocked by network rules, so this is the production safeguard.
+
+### Mobile tools on their own
+
+The mobile scripts are plain Node with no dependencies, so you can also use them without an agent. From a clone, with an emulator or simulator running:
+
+```bash
+cd skills/test-feature/scripts
+node mobile-ui.mjs android list                  # what's on screen, with tap points
+node mobile-ui.mjs android tap "Save"            # tap by name
+node mobile-ui.mjs ios shot screen.png           # screenshot; fails if it's blank
+node mobile-ui.mjs android kill com.example.app  # end the app like the system does, to test lost state
+
+adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml
+node mobile-layout-audit.mjs android ui.xml --density 420   # your device's value: adb shell wm density
+```
+
+Add `--screenshot screen.png` to the audit to check for cut-off text too (macOS).
+
+### What the mobile checks cover
 
 On mobile the agent uses the same workflow, with measured layout checks run on the screen's element tree (tap targets 48dp on Android and 44pt on iOS, overlap, off-screen, edge crowding, unlabeled and symbol-only controls, spacing, alignment), plus cut-off text and numbers broken over two lines: it reads the text actually shown on the screenshot (Apple's text recognition, macOS) and compares it with the full text in the tree. It also adds device cases such as the keyboard, back button, dark mode, large text, rotation, permissions, deep links, the system ending the app mid-task, and when notifications really arrive. Details: [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md).
 
@@ -202,7 +257,7 @@ npm run targets                                             # list your products
 npm run doctor                                              # check mobile testing prerequisites
 ```
 
-To use a clone as a Claude Code skill without the plugin system, run `npm run install-skill`; then `/qa-agent <product> <feature>` works in any session. This copies the skill folder, so rerun it after you pull changes. The plugin updates itself instead.
+To use a clone as a Claude Code skill without the plugin system, run `npm run install-skill`; then `/qa-agent <product> <feature>` works in any session. This copies the skill folder, so rerun it after you pull changes. For the plugin, see [Update](#claude-code-recommended).
 
 ## Your data (`~/.qa-agent`)
 
@@ -259,6 +314,20 @@ As a skill, the same rules are written into it, but the agent follows them rathe
 ## Not in v1 yet
 
 Mobile in the CLI (mobile runs work in the skill), automated replay of mobile runs, Figma comparison, bug tracker integration (Jira/Linear/GitHub), Slack summaries, CI/nightly runs, change-based test selection, test inboxes for email/OTP, and a seeded-bug eval that measures the whole agent (the mobile layout checks have one: `npm test`).
+
+## FAQ
+
+**Does it change my code?** No. It reads the code and writes only to its own data folder.
+
+**Can it run without asking me anything?** Mostly. Tell it to use its own judgment and it skips the approvals and lists its assumptions in the report. Risky clicks, production, sign-in and installs still need your yes.
+
+**It keeps stopping at a harmless button.** Words like "finish" and "complete" are on the risky list. Add the word to `safeActions` in the product file.
+
+**My app has no server, website or sign-in.** Start from [this example](skills/test-feature/assets/target-example-offline.json).
+
+**Can I use a real phone?** Not yet: mobile runs use the Android emulator and the iOS simulator.
+
+**The Android screenshots are all white.** Some emulators do that. The agent's screenshot command detects it and uses the emulator's own capture instead; restarting the emulator can also fix it.
 
 ## Contributing
 
