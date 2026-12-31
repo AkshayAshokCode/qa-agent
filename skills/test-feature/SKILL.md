@@ -1,6 +1,6 @@
 ---
 name: test-feature
-description: 'Test a product feature end to end on web, Android (emulator) or iOS (simulator). Learns the feature from the docs, the code and the product, asks about unclear behavior, writes test cases, runs them with measured layout checks (overlap, spacing, alignment, tap targets), and reports bugs with evidence. Gets the user ready for mobile testing: shows what is missing on their machine and for their app, and helps install or add it. Use when asked to QA or test a feature or app, write test cases, check UI alignment, check whether they are ready for mobile testing, or "use qa-agent", e.g. "test checkout on my-app", "test login on Android" or "am I set up for iOS testing?".'
+description: 'Test a product feature end to end on web, Android (emulator) or iOS (simulator). Learns the feature from the docs, the code and the product, asks about unclear behavior, writes test cases, runs them with measured layout checks (overlap, spacing, alignment, tap targets), and reports bugs with evidence. Gets the user ready for mobile testing: shows what is missing on their machine and for their app, and helps install or add it. Retests after a fix by rerunning saved cases. Use when asked to QA or test a feature or app, retest or check fixes, write test cases, check UI alignment, check whether they are ready for mobile testing, or "use qa-agent", e.g. "test checkout on my-app", "test login on Android" or "am I set up for iOS testing?".'
 argument-hint: '<product> <feature>'
 license: MIT
 compatibility: 'Works in any agent that supports Agent Skills (Claude Code, Codex, Cursor, Gemini CLI, …); best in Claude Code. Web needs a browser tool in the session (e.g. Claude in Chrome or a Playwright MCP server). Android needs the Android SDK and an emulator; iOS needs a Mac with Xcode and AXe. The skill checks these and helps install what''s missing. Needs Node.js for the layout checks.'
@@ -86,11 +86,21 @@ For each mobile platform in the run, read `references/mobile.md` and follow it. 
 
 1. **Readiness comes first.** Run `bash scripts/mobile-check.sh <android|ios> --target <product>` (with the script's full path). It checks this machine (SDKs, emulator/simulator, adb/AXe) and the app (ID, build file, simulator build, device). Show the user what's ready, what's missing, what to do about each, and who does it (you, with their yes, or them). Then work through the list until it prints READY. Nothing is installed without their yes. If the user only asks whether they're ready for mobile testing, do just this step.
 2. **App:** a staging/debug build from the target's `mobile.<platform>` (ask for it and save it to the target if missing), installed on the emulator/simulator.
-3. **Test** with the same workflow, using the mapping in `mobile.md`. Layout checks: `node scripts/mobile-layout-audit.mjs` with `--screenshot`, which also finds cut-off text. Tapping and reading by name: `node scripts/mobile-ui.mjs`.
+3. **Save first:** `node scripts/mobile-state.mjs <platform> save …` before the first test, and `restore` at the end, also when the run stops early (`mobile.md` section 3).
+4. **Test** with the same workflow, using the mapping in `mobile.md`. Layout checks: `node scripts/mobile-layout-audit.mjs` with `--screenshot`, which also finds cut-off text. Tapping, waiting, scrolling and putting the app in the background: `node scripts/mobile-ui.mjs`. If anything in the feature takes time or can be left unfinished, the background cases in `mobile.md` section 5 are required, not optional.
+
+## Retest
+
+If the user asks to retest, check that bugs are fixed, or test again after a change, don't start from Step 1: rerun what's saved, then test what changed.
+- **Web:** `npm run replay -- <product>` from a clone of the agent's repo. Without a clone, do the steps of the saved specs in the browser.
+- **Android and iOS:** `mobile.md` section 7.
+- **Nothing saved?** Take the cases from `test-cases/` and the bugs from the last `report.md`, run those, and save them so the next retest is quick.
+
+Always list what was not rerun. A retest that covers only the fixed bugs says nothing about the rest.
 
 ## 3. Folders
 
-Persistent files go in `~/.qa-agent/output/<product>/` (`product-docs/`, `features/`, `test-cases/`, `specs/`, `app-memory.md`). This run's files go in `runs/<YYYY-MM-DDTHH-MM>-<feature-slug>/` inside it (`screenshots/`, `videos/`, `logs/`, `test-data.md`, `report.md`).
+Persistent files go in `~/.qa-agent/output/<product>/` (`product-docs/`, `features/`, `test-cases/`, `specs/`, `snapshots/` (app data that saved mobile cases start from), `app-memory.md`). This run's files go in `runs/<YYYY-MM-DDTHH-MM>-<feature-slug>/` inside it (`screenshots/`, `videos/`, `logs/`, `test-data.md`, `report.md`).
 
 ## Tool mapping
 
@@ -111,7 +121,7 @@ The workflow names the agent's own tools. Use these instead:
 | Sign-in | If the app needs sign-in and the browser isn't signed in, ask the user to sign in with a test account in that browser, then continue. |
 | Test runners (Step 6) | Hand each case to a sub-agent only if your agent has sub-agents and they can use the same browser or device. Give it the chosen `effort`, the case, the viewports and `references/test-runner.md` with its placeholders filled in, and run one at a time. Otherwise run the cases yourself, in order, following the "How to run the case" steps in that file. |
 | Report (Step 9) | Fill in the Environment and Summary tables for every platform in the run, and list each bug once with all the platforms it reproduced on. |
-| Specs (Step 7) | Write them as the workflow says, importing from `./fixtures.js`. Replaying them needs the npm CLI from a clone of the agent's repo (`npm run replay -- <product>`); tell the user that if they ask. |
+| Specs (Step 7) | Write them as the workflow says, importing from `./fixtures.js`. Replaying them needs the npm CLI from a clone of the agent's repo (`npm run replay -- <product>`); tell the user that if they ask. Android and iOS cases go in `specs/<feature-slug>.mobile.json` instead (`mobile.md` section 6), and need no clone. |
 
 ## Hard rules
 

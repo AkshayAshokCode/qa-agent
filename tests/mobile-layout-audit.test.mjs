@@ -123,3 +123,8 @@ test("A native screen: lines the tree has are known, even split over two lines",
   const app = parseIos(JSON.parse(ios(el("StaticText", "Buy milk and bread", [40, 95, 200, 50]), el("Button", "Save", [40, 160, 200, 40]))));
   assert.deepEqual(linesNotInTree("ios", app, lines("Buy milk", "and bread", "Save")), { missing: 0, total: 3 });
 });
+
+test("Android: a search field that repeats its placeholder as text isn't an overlap", () => {
+  const r = audit("android", android(node("View", [20, 100, 360, 54], 'clickable="true" content-desc="Search 88 exercises"'), node("TextView", [40, 115, 150, 20], 'text="Search 88 exercises"')));
+  assert.deepEqual(types(r.issues), []);
+});

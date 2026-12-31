@@ -23,9 +23,10 @@ It checks two things:
   - The build file exists and its ID matches. For iOS it must be a simulator build, not one for real devices, so not an `.ipa`. For Android it must be an `.apk`, not an `.aab`.
   - If the app is built rather than supplied, the build command and the code it needs.
   - The chosen device exists.
-  - Whether the app is already installed.
+  - Whether the build is older than the code (it compares file times, and leaves out docs, tests and the other platform's folders).
+  - Whether the app on the device is this build.
 
-Output lines are `OK`, `MISSING` (followed by `FIX:` and `WHO:` lines), `ASK` (a question for the user), `INFO`, and `ENV NAME=path`. The `ENV` lines give the exact paths to `adb`, the emulator, `aapt2` and `axe`; these tools often aren't on the PATH, for example when adb comes with Android Studio. It ends with a numbered **Next steps** list, each step marked `[agent, with your yes]` or `[you]`, then the questions to confirm.
+Output lines are `OK`, `MISSING` (followed by `FIX:` and `WHO:` lines), `OLD` (testing it would give results for an old version), `ASK` (a question for the user), `INFO`, and `ENV NAME=path`. The `ENV` lines give the device to use (`ANDROID_SERIAL` or `UDID`: the product's own, never a real phone) and the exact paths to `adb`, the emulator, `aapt2` and `axe`; these tools often aren't on the PATH, for example when adb comes with Android Studio. It ends with a numbered **Next steps** list, each step marked `[agent, with your yes]` or `[you]`, then the questions to confirm.
 
 ### Show it to the user
 
@@ -53,6 +54,7 @@ In order, one step at a time:
 - **Android SDK licenses:** accepting them is the user's decision. Show them how to read the licenses (the first `FIX:` line). Run the `yes | … --licenses` line only after they say they agree.
 - **`[you]`:** give exact steps and wait. These include installing Xcode from the App Store, anything with `sudo`, Android Studio's setup wizard, and the Homebrew installer.
 - **App details** (package name or bundle ID, build file or build command, the app's code, device): ask the user, then write the answers into the product file's `mobile.<platform>` section yourself.
+- **`OLD`:** never test an old version without the user knowing. Offer to run `buildCommand` first, then install the new build over the old one, which keeps the app's data. If the user wants the old build tested, write that in the report's Environment table. If a rebuild changes nothing, the build was up to date.
 - **`ASK` questions:**
   - If the build talks to production, or nobody knows, stop. Testing needs a staging build.
   - If there's no test account, the cases that need sign-in are `blocked`.
@@ -105,7 +107,16 @@ Always name the simulator by its UDID. `booted` can hit someone else's simulator
 
 **If the emulator restarts or goes offline mid-run** (`adb devices` shows `offline` or nothing), wait for `sys.boot_completed` again, launch the app, and rerun the case from the start. Don't count it as a failure; note it under environment problems.
 
-**Save what you change.** Before changing the theme, text size or rotation, read the current value (`adb shell cmd uimode night`, `adb shell settings get system font_scale`, `xcrun simctl ui $UDID appearance`, `xcrun simctl ui $UDID content_size`) and put that value back afterwards. The device may not have been on the defaults.
+**Save the app's data and the phone's settings before the first test, and put them back at the end:**
+```bash
+node scripts/mobile-state.mjs <android|ios> save    <run>/backup-<platform> --app <appId> --device <id>
+node scripts/mobile-state.mjs <android|ios> restore <run>/backup-<platform> --app <appId> --device <id>
+```
+- It covers the app's files, preferences and databases, and the phone's theme, text size and rotation. `restore` checks the copy before it replaces anything, and compares every file afterwards. `compare` shows what a test changed.
+- It doesn't cover the keychain or keystore, shared app-group folders, permissions, or data on a server: clean those up as in Step 8.
+- Each command stops the app first, which on Android also cancels its alarms.
+- On Android it needs a debug build. If it can't save, tell the user before any case that deletes, imports or replaces data, and put changed settings back by hand (read them first).
+- The copy can hold a saved sign-in. Don't open it or quote from it, and delete it after a successful restore.
 
 **Sign-in:** ask the user to sign in in the app with a test account, then continue. The sign-in stays on the device between tests. Don't clear app data (`adb shell pm clear`, uninstall) unless a case needs a fresh install, because that signs the user out.
 
@@ -125,7 +136,16 @@ Always name the simulator by its UDID. `booted` can hit someone else's simulator
 | `browser_logs` | `adb logcat -d -t 500 '*:E'` (keep lines from the app's process) | `xcrun simctl spawn $UDID log show --last 2m --style compact --predicate 'process == "<AppName>"'` |
 | video | Start `adb shell screenrecord /sdcard/<id>.mp4 &`. Stop with `adb shell pkill -INT screenrecord`, then `adb pull /sdcard/<id>.mp4 <run>/videos/`. It's limited to 3 minutes. | Start `xcrun simctl io $UDID recordVideo --codec=h264 <run>/videos/<id>.mp4 &`. Stop with `kill -INT <pid>`. |
 
-**Shortcut:** `scripts/mobile-ui.mjs` does the common steps by name in one command, on both platforms: `list` (what's on screen, with tap points), `tap "Save"` (asks for `--index` if several match), `shot <file>` (fails on a blank image) and `kill <appId>`. Set `ADB=` / `AXE=` to the `ENV` paths if they aren't on the PATH, and `--device` when several are running. It taps whatever you name, so check the label against the risky words first.
+**Shortcut:** `scripts/mobile-ui.mjs` does the common steps by name in one command, on both platforms. Use it instead of writing your own helpers:
+- `list`: what's on screen, with tap points.
+- `tap "Save"`: waits up to 3 s for it. `--scroll 8` also scrolls down for it and clear of a bottom bar, `--double` taps twice quickly, and it asks for `--index` if several match.
+- `wait "Saved"`: waits until a text is on screen (`--gone`: until it's gone), with `--timeout` and `--scroll`. Use it instead of fixed pauses.
+- `launch <appId>`, `scroll up|down`, `type`, `back`, `home`, and `shot <file>` (fails on a blank image).
+- `front`, `lock`, `unlock`, `freeze`, `doze` and `kill`: for the background cases in section 5.
+
+Set `ADB=` / `AXE=` to the `ENV` paths if they aren't on the PATH, and `--device` when several are running. It taps whatever you name, so check the label against the risky words first.
+
+**Is it the app, or the script?** On a phone, many failed steps are mistakes in the test: the element is further down, the screen was still moving, or a bar took the tap. Before a failure counts, look at the screenshot, then repeat the step with `--scroll 8` and a longer `--timeout`. Only what the app itself does wrong, twice, is a bug. If a check failed because of the script, fix it and run the case again; don't list it as a failure or as flaky.
 
 **Blank screenshots:** some emulators return an all-white image from `screencap`. Look at the first screenshot of a run. If it's blank, use `mobile-ui.mjs android shot`, which falls back to `adb emu screenrecord screenshot <folder>`. A blank image is never evidence, and no check that reads it counts.
 
@@ -176,8 +196,18 @@ Add the ones that fit the feature, and put the device back the way it was afterw
 - **Large text:** `adb shell settings put system font_scale 1.3` / `xcrun simctl ui $UDID content_size extra-extra-extra-large`. Afterwards put back the value you saved.
 - **Rotation (Android):** `adb shell settings put system accelerometer_rotation 0 && adb shell settings put system user_rotation 1`. Reset with `user_rotation 0`.
 - **Permissions:** deny, then grant. Reset with `adb shell pm revoke <appId> <permission>` / `xcrun simctl privacy $UDID reset all <appId>`. On iOS that doesn't reset notifications: only reinstalling the app does (`simctl uninstall`, then `install`), which also deletes its data, so do that case first or ask.
-- **Backgrounding:** press HOME, relaunch, and check the state is kept.
-- **The system ends the app** while something is in progress (a timer, a form, a recording): `node scripts/mobile-ui.mjs <platform> kill <appId>`, launch it again, and check that nothing is lost. HOME alone doesn't test this. Don't use `force-stop` on Android for it, because that also cancels alarms and notifications.
+- **In the background: always add these** when the feature has anything that takes time or can be left unfinished (a timer, a recording, an upload, a download, music, a form, a draft). Most people switch apps or lock the phone while they wait. Start the thing, do each of these for 15 s or more (`U` is `node scripts/mobile-ui.mjs <platform>`), then come back with `U launch <appId>`:
+
+  | Case | How | What to check |
+  |---|---|---|
+  | Another app in front | `U front` (or `U front <appId>`, for example a music app) | The time is right against a real clock, and sounds, voice and alerts came when due |
+  | Phone locked | `U lock`, later `U unlock` | The same |
+  | App frozen (Android) | `U front`, `U freeze <appId>`, later `U unfreeze <appId>` | What must keep running did. What stopped catches up on return |
+  | Deep sleep (Android) | `U lock`, `U doze on`, later `U doze off` and `U unlock` | Alerts still arrive on time |
+  | App ended by the phone | `U front`, `U kill <appId>` (`--hard` on Android if a foreground service keeps it alive) | Nothing is lost, and the screen agrees with alerts that kept coming |
+  | Finished while away | Stay away until it's over | It's saved once, with the right numbers, and says so |
+
+  Compare with a real clock, not with "it still shows a timer": a timer that stood still looks fine. HOME alone tests none of this. Don't use `force-stop` on Android to end the app, because that also cancels alarms and notifications. The iOS simulator can't freeze an app or force sleep, and doesn't suspend apps the way a real iPhone does, so list "keeps running in the background" on iOS as **not covered: needs a real iPhone**.
 - **A setting changes mid-task:** switch the theme, the text size or the rotation while something is in progress, not only on a still screen. Android rebuilds the screen, which can lose its state.
 - **Change the selection while something is running:** with a timer, recording or upload going, tap another item, open a detail screen and come back. The running thing must stay with the item it started on, and its Stop control must still be in reach.
 - **Notifications and alarms, if the feature has them:** test each with the app open, in the background, and ended, and the very first one (the permission prompt can swallow it). Check when it's due, not only that it's set:
@@ -189,6 +219,68 @@ Add the ones that fit the feature, and put the device back the way it was afterw
 
 ## 6. Saving and reporting
 
-- **Specs (Step 7):** mobile runs don't have an automated replay yet. Write `specs/<feature>.<platform>.md` with each passing case as numbered steps (element labels, not coordinates) and its expected result.
+- **Specs (Step 7):** save the cases as `specs/<feature>.mobile.json`, one file for both platforms, so they can be rerun without AI (the format is below). Include every case that passed, and every bug. What the format can't express (sound, looks, a permission prompt) goes in `specs/<feature>.<platform>.md` as numbered steps with the expected result.
 - **Report (Step 9):** list each platform with its device and OS version, the app version (`adb shell dumpsys package <appId> | grep versionName` / the app's Info.plist), and the build file used.
 - **When done:** leave the emulator or simulator running only if the user wants it. Otherwise shut it down: `adb emu kill` / `xcrun simctl shutdown "<device>"`.
+
+### Saved cases (`specs/<feature>.mobile.json`)
+
+```json
+{
+  "feature": "timer",
+  "cases": [
+    {
+      "id": "TC-07",
+      "title": "The timer goes on while another app is open",
+      "data": "workout-open",
+      "steps": [
+        { "tap": "Start", "scroll": true },
+        { "mark": "start" },
+        { "otherApp": true },
+        { "wait": 15 },
+        { "launch": true },
+        { "clock": "Stop at {time}", "since": "start" }
+      ]
+    },
+    {
+      "id": "TC-08",
+      "title": "Two quick taps log one set",
+      "bug": "BUG-35",
+      "platforms": ["android"],
+      "steps": [{ "doubleTap": "Log set 1" }, { "see": "1 of 3 sets" }]
+    }
+  ]
+}
+```
+
+| Step | Does |
+|---|---|
+| `tap`, `doubleTap` | An element by its exact name. Options: `scroll`, `index`, `timeout` |
+| `see`, `notSee` | Fails unless the text is (or isn't) on screen. Options: `timeout`, and `scroll` for `see` |
+| `clock` | Reads a time where `{time}` stands and compares it with the seconds since the `mark` named in `since`. `from`: a countdown from that many seconds. `plus`: a known offset, for example -3 for a 3 s lead-in. `within`: how many seconds off is fine (2) |
+| `mark`, `wait` | Remembers this moment; waits that many seconds |
+| `otherApp`, `lock`, `unlock`, `launch`, `home` | Leave the app and come back |
+| `kill` | `true`, or `"hard"` (Android, with a foreground service) |
+| `freeze`, `unfreeze` | Android only |
+| `type`, `scroll` (`"up"` / `"down"`), `back`, `shot` | |
+
+- Any step can have `"on": "android"` or `"on": "ios"`. Use it where the names differ.
+- `data` is the app data the case starts from. Put the app in that state once, then save it: `mobile-state.mjs <platform> save ~/.qa-agent/output/<product>/snapshots/<name>-<platform> --app <appId>`. Without `data`, the case starts from whatever is on the phone, so use it for any case that depends on what's there.
+- `bug` names the bug a case shows. While the bug is open, a failure counts as `known`. Once it's fixed, set `"bugOpen": false`, and a failure counts again.
+
+Check the file with `--check`, then run it once and see it pass before you save it.
+
+## 7. Retest
+
+Use this when the user asks to retest, check fixes, or test again after a change.
+
+1. Run the readiness check. A retest on an `OLD` build says nothing about the fix.
+2. Run the saved cases, on both platforms at once if both are ready:
+   ```bash
+   node scripts/mobile-replay.mjs <android|ios> <product> [--spec <feature>] [--only TC-07,BUG-35] --out <run>
+   ```
+   It saves the app's data and the phone's settings, starts each case fresh, runs a failed one again, puts everything back, and writes `retest-<platform>.json` and screenshots. It refuses a tap that matches a risky word.
+3. Read the results: `fixed` (an open bug no longer happens: set `"bugOpen": false`), `known` (it still does), `fail` (new, or a fixed bug that came back), `flaky`, `blocked`.
+4. For each `fail`, look at the screenshot and do the steps yourself before calling it a bug. A renamed button breaks the script, not the app: update the case.
+5. Look at what changed since the last run (`git log` and `git diff --stat` from the commit in the last report). Run the old cases for those parts that aren't in the file by hand, and write new cases for new behavior.
+6. In `report.md`, say it's a retest, give the commit, list each old bug as fixed / still there / not checked, and list what was not rerun.

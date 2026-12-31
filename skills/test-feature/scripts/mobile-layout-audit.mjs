@@ -217,7 +217,8 @@ for (let i = 0; i < overlapCandidates.length; i++) {
     if (describe(a) === describe(b) && JSON.stringify(a.rect) === JSON.stringify(b.rect)) continue; // the same element listed twice
     // iOS trees can be flat: a button's own text, or a button inside a row, is listed
     // beside it instead of under it. Drawn after it and fully inside it means part of it.
-    if (platform === "ios" && (contains(a, b) || partOf(a, b) || partOf(b, a))) continue;
+    // Android (Compose) does it only for text that repeats the control's own name.
+    if (partOf(a, b) || partOf(b, a) || platform === "ios" && contains(a, b)) continue;
     const o = intersect(a.rect, b.rect);
     if (!o) continue;
     if (area(o) > 0.1 * Math.min(area(a.rect), area(b.rect)) && o.w > 3 && o.h > 3) {

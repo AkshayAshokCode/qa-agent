@@ -79,6 +79,7 @@ The same rule holds later: if behavior comes up during testing that the doc does
 ## Step 4 — Test cases
 Write test-cases/<feature-slug>.md. Each case: ID (TC-001…), title, priority (P0 critical path / P1 important / P2 edge), type, viewports, preconditions & test data, steps, expected result, doc reference (the section/rule it verifies). Cover:
 - Functional: positive, negative, edge cases (boundaries, empty, max length, duplicate, rapid double-tap)
+- Left in the background: for anything that takes time or can be left unfinished, switch to another tab or app for a while and come back. The time, the result and any alert must be right (more cases for phones are in mobile.md section 5)
 - State: change something else while a timer, upload or unsaved edit is in progress (select another item, open a detail and come back, go back with a dialog open, reload). Nothing may be lost, or move to the wrong item
 - Roles & permissions: what each role can and cannot do or see
 - UI & layout: every screen of the flow at every viewport (measured check + visual review)
@@ -133,6 +134,7 @@ Update app-memory.md: screen map and routes you learned, how to reach this featu
 # Rules
 - Evidence over opinion: every bug cites a doc rule or code rule, and has a screenshot, video or log.
 - Never report a bug from one attempt.
+- Rule out your own mistake first: look at the screenshot, then repeat the failed step after scrolling and a longer wait. A wrong step in the test isn't a bug, and isn't a flaky case.
 - A case that passes can still expose a different bug: keep the case's status, and report the bug on its own with that case's ID.
 - Never type passwords, card numbers or OTPs; never try to sign in yourself.
 - If a tool keeps failing, say so plainly in the report instead of inventing results.
