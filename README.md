@@ -29,7 +29,7 @@ Give it a product and a feature and it:
 4. **Writes test cases:** functional, roles and permissions, layout, long text, error states, accessibility. You approve them.
 5. **Checks prerequisites:** sign-in, test data, and which cases are blocked.
 6. **Runs the tests** in a real browser, emulator or simulator, each test case in its own sub-agent so long runs stay lean. Layout cases run at every viewport, the rest at one. On every screen it runs **measured layout checks** (overlap, cut-off text, including text that's clipped or cut to a few lines when it should wrap, off-screen content, uneven spacing, misalignment, small tap targets) plus a visual review, and it collects console and network errors. Failures are retried before anything counts as a bug.
-7. **Saves the runs as Playwright specs** you can rerun without AI. Confirmed bugs are marked `test.fail()`, so the replay tells you when one gets fixed.
+7. **Saves the runs as Playwright specs** you can rerun without AI. Confirmed bugs are marked `test.fail()`, so the replay tells you when one gets fixed. Android and iOS cases are saved too, and rerun the same way ([below](#retest-after-a-change)).
 8. **Cleans up** the test data it created.
 9. **Reports** results per platform, and bugs (each approved by you) with the platforms they reproduce on, steps to reproduce, expected vs actual, screenshots, videos and logs. [Example below](#what-you-get).
 10. **Remembers** the app in `app-memory.md` for the next run.
@@ -43,6 +43,7 @@ Give it a product and a feature and it:
 |---|---|
 | **Broken behavior** | A promo code applied twice on a double tap, a form that loses its draft, a wrong total |
 | **Lost work** | A timer or unsaved edit that's gone after the system closes the app, a theme change or the back button |
+| **Background problems** (mobile) | A timer or voice that stops when you open another app or lock the phone |
 | **Destroyed data** | An unrelated file accepted by an import that replaces everything |
 | **Late or missing alerts** (mobile) | A notification that arrives minutes late, or never shows while the app is open |
 | **Layout, measured** | Overlaps, cut-off text, numbers split over two lines, small tap targets, content off the screen |
@@ -214,7 +215,9 @@ The mobile scripts are plain Node with no dependencies, so you can also use them
 ```bash
 cd skills/test-feature/scripts
 node mobile-ui.mjs android list                  # what's on screen, with tap points
-node mobile-ui.mjs android tap "Save"            # tap by name
+node mobile-ui.mjs android tap "Save" --scroll 8 # tap by name, scrolling down to it
+node mobile-ui.mjs android wait "Saved"          # wait for a text
+node mobile-ui.mjs android front                 # open another app over yours (also: lock, freeze, doze)
 node mobile-ui.mjs ios shot screen.png           # screenshot; fails if it's blank
 node mobile-ui.mjs android kill com.example.app  # end the app like the system does, to test lost state
 
@@ -222,11 +225,28 @@ adb shell uiautomator dump /sdcard/ui.xml && adb pull /sdcard/ui.xml
 node mobile-layout-audit.mjs android ui.xml --density 420   # your device's value: adb shell wm density
 ```
 
+Save an app's data and the phone's theme, text size and rotation, and put them back exactly (Android needs a debug build):
+
+```bash
+node mobile-state.mjs android save my-backup --app com.example.app
+node mobile-state.mjs android restore my-backup --app com.example.app
+```
+
 Add `--screenshot screen.png` to the audit to check for cut-off text too (macOS).
+
+### Retest after a change
+
+Ask for it ("retest my-app"), or rerun the saved Android and iOS cases yourself, without AI:
+
+```bash
+npm run replay:mobile -- android my-app                 # or ios; --only TC-07,BUG-35 for some of them
+```
+
+It saves the app's data first and puts it back at the end, runs a failed case again before it counts, tells you which known bugs are fixed, and refuses to tap anything on the risky list. The format of a saved case is in [mobile.md](skills/test-feature/references/mobile.md).
 
 ### What the mobile checks cover
 
-On mobile the agent uses the same workflow, with measured layout checks run on the screen's element tree (tap targets 48dp on Android and 44pt on iOS, overlap, off-screen, edge crowding, unlabeled and symbol-only controls, spacing, alignment), plus cut-off text and numbers broken over two lines: it reads the text actually shown on the screenshot (Apple's text recognition, macOS) and compares it with the full text in the tree. It also adds device cases such as the keyboard, back button, dark mode, large text, rotation, permissions, deep links, the system ending the app mid-task, and when notifications really arrive. Details: [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md).
+On mobile the agent uses the same workflow, with measured layout checks run on the screen's element tree (tap targets 48dp on Android and 44pt on iOS, overlap, off-screen, edge crowding, unlabeled and symbol-only controls, spacing, alignment), plus cut-off text and numbers broken over two lines: it reads the text actually shown on the screenshot (Apple's text recognition, macOS) and compares it with the full text in the tree. It also adds device cases such as the keyboard, back button, dark mode, large text, rotation, permissions, deep links, the app in the background (another app open, phone locked, frozen or ended by the system), and when notifications really arrive. Details: [skills/test-feature/references/mobile.md](skills/test-feature/references/mobile.md).
 
 ## Effort and cost
 
@@ -323,7 +343,7 @@ As a skill, the same rules are written into it, but the agent follows them rathe
 | [SKILL.md](skills/test-feature/SKILL.md) | Maps the workflow onto the agent's own tools |
 | [references/workflow.md](skills/test-feature/references/workflow.md), [references/test-runner.md](skills/test-feature/references/test-runner.md) | The workflow and the per-test-case runner, used by both the skill and the CLI |
 | [references/mobile.md](skills/test-feature/references/mobile.md) | Mobile setup and the adb / AXe tool mapping |
-| [scripts/](skills/test-feature/scripts/) | `layout-audit.js` (measured layout checks, run inside the page), `mobile-check.sh` (prerequisites), `mobile-layout-audit.mjs` (mobile layout checks), `mobile-ui.mjs` (reads and taps a mobile screen by name), their helpers `mobile-tree.mjs` and `png.mjs`, and `screen-text.swift` (reads the text shown on a screenshot) |
+| [scripts/](skills/test-feature/scripts/) | `layout-audit.js` (measured layout checks, run inside the page), `mobile-check.sh` (prerequisites), `mobile-layout-audit.mjs` (mobile layout checks), `mobile-ui.mjs` (reads, taps and backgrounds a mobile app by name), `mobile-state.mjs` (saves and restores app data and phone settings), `mobile-replay.mjs` (reruns saved mobile cases), their helpers `mobile-device.mjs`, `mobile-tree.mjs` and `png.mjs`, and `screen-text.swift` (reads the text shown on a screenshot) |
 | [tests/](tests/) | Made-up screens with planted bugs that measure the mobile layout checks (`npm test`) |
 | [assets/](skills/test-feature/assets/) | `qa.config.json` (default settings) and `target-example.json` (an example product file) |
 | [src/](src/) | The CLI: [agent.ts](src/agent.ts) (Claude Agent SDK), [tools.ts](src/tools.ts), [browser.ts](src/browser.ts), and [prompt.ts](src/prompt.ts), which fills in the workflow's placeholders |
@@ -331,7 +351,7 @@ As a skill, the same rules are written into it, but the agent follows them rathe
 
 ## Not in v1 yet
 
-Mobile in the CLI (mobile runs work in the skill), automated replay of mobile runs, Figma comparison, bug tracker integration (Jira/Linear/GitHub), Slack summaries, CI/nightly runs, change-based test selection, test inboxes for email/OTP, and a seeded-bug eval that measures the whole agent (the mobile layout checks have one: `npm test`).
+Mobile in the CLI (mobile runs work in the skill), Figma comparison, bug tracker integration (Jira/Linear/GitHub), Slack summaries, CI/nightly runs, change-based test selection, test inboxes for email/OTP, and a seeded-bug eval that measures the whole agent (the mobile layout checks have one: `npm test`).
 
 ## FAQ
 
@@ -343,7 +363,7 @@ Mobile in the CLI (mobile runs work in the skill), automated replay of mobile ru
 
 **My app has no server, website or sign-in.** Start from [this example](skills/test-feature/assets/target-example-offline.json).
 
-**Can I use a real phone?** Not yet: mobile runs use the Android emulator and the iOS simulator.
+**Can I use a real phone?** Not yet: mobile runs use the Android emulator and the iOS simulator. A few things only show on a real phone, such as whether iOS keeps an app running in the background; the report lists those as not covered.
 
 **The Android screenshots are all white.** Some emulators do that. The agent's screenshot command detects it and uses the emulator's own capture instead; restarting the emulator can also fix it.
 
