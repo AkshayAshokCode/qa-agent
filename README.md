@@ -187,7 +187,7 @@ The report has an environment table (browser and viewports, device and OS, app b
 
 Before a mobile run, the agent gets you to "ready" step by step:
 
-1. It checks **your machine** (SDKs, emulator or simulator, the control tools) and **your app** (the app ID, a build that matches it and is a simulator build for iOS, the device).
+1. It checks **your machine** (SDKs, emulator or simulator, the control tools) and **your app** (the app ID, a build that matches it and is a simulator build for iOS, the device). It also warns you when the build, or the app on the device, is older than your code.
 2. It shows what's ready, what's missing, what to do about each item, and who does it: the agent with your yes, or you.
 3. It works through the list with you and checks again until everything is ready.
 
@@ -308,7 +308,7 @@ Nothing about your products lives in this repo. Everything is in `~/.qa-agent` (
 | `.auth/` | Saved sign-ins from `npm run login`. Treat them like passwords. |
 | `workspace/<product>/` | Product code cloned from `repo.url` |
 | `qa.config.json` | Optional overrides for [the defaults](skills/test-feature/assets/qa.config.json): model, default effort, budget, viewports, risky words |
-| `output/<product>/` | `product-docs/` (specs you gave it), `features/`, `test-cases/`, `specs/`, `app-memory.md`, and `runs/<time>-<feature>/` with the report, screenshots, videos, logs, test data and `usage.json` (cost, turns and tokens per model) |
+| `output/<product>/` | `product-docs/` (specs you gave it), `features/`, `test-cases/`, `specs/`, `snapshots/` (app data that saved mobile cases start from), `app-memory.md`, and `runs/<time>-<feature>/` with the report, screenshots, videos, logs, test data and `usage.json` (cost, turns and tokens per model) |
 
 ### Product fields
 
@@ -344,7 +344,7 @@ As a skill, the same rules are written into it, but the agent follows them rathe
 | [references/workflow.md](skills/test-feature/references/workflow.md), [references/test-runner.md](skills/test-feature/references/test-runner.md) | The workflow and the per-test-case runner, used by both the skill and the CLI |
 | [references/mobile.md](skills/test-feature/references/mobile.md) | Mobile setup and the adb / AXe tool mapping |
 | [scripts/](skills/test-feature/scripts/) | `layout-audit.js` (measured layout checks, run inside the page), `mobile-check.sh` (prerequisites), `mobile-layout-audit.mjs` (mobile layout checks), `mobile-ui.mjs` (reads, taps and backgrounds a mobile app by name), `mobile-state.mjs` (saves and restores app data and phone settings), `mobile-replay.mjs` (reruns saved mobile cases), their helpers `mobile-device.mjs`, `mobile-tree.mjs` and `png.mjs`, and `screen-text.swift` (reads the text shown on a screenshot) |
-| [tests/](tests/) | Made-up screens with planted bugs that measure the mobile layout checks (`npm test`) |
+| [tests/](tests/) | Made-up screens with planted bugs that measure the mobile layout checks, and tests for the retest and backup logic (`npm test`) |
 | [assets/](skills/test-feature/assets/) | `qa.config.json` (default settings) and `target-example.json` (an example product file) |
 | [src/](src/) | The CLI: [agent.ts](src/agent.ts) (Claude Agent SDK), [tools.ts](src/tools.ts), [browser.ts](src/browser.ts), and [prompt.ts](src/prompt.ts), which fills in the workflow's placeholders |
 | [.claude-plugin/](.claude-plugin/) | Plugin and marketplace manifests |
